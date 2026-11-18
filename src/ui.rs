@@ -103,11 +103,22 @@ impl MainWindow {
         }
 
         ui.heading("Extra Credit");
-        settings_changed |= ui.checkbox(&mut settings.extra_credit1, "Extra Credit 1").changed();
-        settings_changed |= ui.checkbox(&mut settings.extra_credit2, "Extra Credit 2").changed();
-        settings_changed |= ui.checkbox(&mut settings.extra_credit3, "Extra Credit 3").changed();
-        settings_changed |= ui.checkbox(&mut settings.extra_credit4, "Extra Credit 4").changed();
+        settings_changed |= ui
+            .checkbox(&mut settings.extra_credit1, "Extra Credit 1")
+            .changed();
+        settings_changed |= ui
+            .checkbox(&mut settings.extra_credit2, "Extra Credit 2")
+            .changed();
+        settings_changed |= ui
+            .checkbox(&mut settings.extra_credit3, "Extra Credit 3")
+            .changed();
+        settings_changed |= ui
+            .checkbox(&mut settings.extra_credit4, "Extra Credit 4")
+            .changed();
 
-        UiResult { actions, settings_changed }
+        UiResult {
+            actions,
+            settings_changed,
+        }
     }
 }

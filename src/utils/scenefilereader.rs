@@ -8,8 +8,8 @@ use glam::{Mat4, Vec3, Vec4};
 use serde_json::Value;
 
 use super::scenedata::{
-    LightType, PrimitiveType, SceneCameraData, SceneGlobalData, SceneLight, SceneNode,
-    SceneNodeRef, ScenePrimitive, SceneTransformation, TransformationType,
+    LightType, PrimitiveType, SceneCameraData, SceneFileMap, SceneGlobalData, SceneLight,
+    SceneMaterial, SceneNode, SceneNodeRef, ScenePrimitive, SceneTransformation,
 };
 
 // This struct parses the scene graph specified by the CS123 Xml (now JSON) file format.
@@ -18,12 +18,9 @@ pub struct ScenefileReader {
     // The filename should be contained within this parser implementation.
     // If you want to parse a new file, instantiate a different parser.
     file_name: String,
-
     templates: HashMap<String, SceneNodeRef>,
-
     global_data: SceneGlobalData,
     camera_data: SceneCameraData,
-
     root: SceneNodeRef,
     nodes: Vec<SceneNodeRef>,
 }
@@ -96,7 +93,9 @@ impl ScenefileReader {
         let optional_fields = ["name", "groups", "templateGroups"];
         // If other fields are present, raise an error
         for field in scenefile.keys() {
-            if !required_fields.contains(&field.as_str()) && !optional_fields.contains(&field.as_str()) {
+            if !required_fields.contains(&field.as_str())
+                && !optional_fields.contains(&field.as_str())
+            {
                 println!("unknown field \"{}\" on root object", field);
                 return false;
             }
@@ -143,7 +142,9 @@ impl ScenefileReader {
         let required_fields = ["ambientCoeff", "diffuseCoeff", "specularCoeff"];
         let optional_fields = ["transparentCoeff"];
         for field in global_data.keys() {
-            if !required_fields.contains(&field.as_str()) && !optional_fields.contains(&field.as_str()) {
+            if !required_fields.contains(&field.as_str())
+                && !optional_fields.contains(&field.as_str())
+            {
                 println!("unknown field \"{}\" on globalData object", field);
                 return false;
             }
@@ -200,7 +201,9 @@ impl ScenefileReader {
         let required_fields = ["type", "color"];
         let optional_fields = ["name", "attenuationCoeff", "direction", "penumbra", "angle"];
         for field in light_data.keys() {
-            if !required_fields.contains(&field.as_str()) && !optional_fields.contains(&field.as_str()) {
+            if !required_fields.contains(&field.as_str())
+                && !optional_fields.contains(&field.as_str())
+            {
                 println!("unknown field \"{}\" on light object", field);
                 return false;
             }
@@ -213,9 +216,17 @@ impl ScenefileReader {
         }
 
         // Create a default light
-        let mut light = SceneLight::default();
-        light.dir = Vec4::new(0.0, 0.0, 0.0, 0.0);
-        light.function = Vec3::new(1.0, 0.0, 0.0);
+        let mut light = SceneLight {
+            id: 0,
+            light_type: LightType::Point,
+            color: Vec4::ZERO,
+            function: Vec3::new(1.0, 0.0, 0.0),
+            dir: Vec4::new(0.0, 0.0, 0.0, 0.0),
+            penumbra: 0.0,
+            angle: 0.0,
+            width: 0.0,
+            height: 0.0,
+        };
 
         // parse the color
         let Some(color_array) = light_data["color"].as_array() else {
@@ -246,7 +257,7 @@ impl ScenefileReader {
 
         // parse directional light
         if light_type == "directional" {
-            light.light_type = LightType::LightDirectional;
+            light.light_type = LightType::Directional;
 
             // parse direction
             let Some(direction) = light_data.get("direction") else {
@@ -273,7 +284,7 @@ impl ScenefileReader {
             light.dir.y = y as f32;
             light.dir.z = z as f32;
         } else if light_type == "point" {
-            light.light_type = LightType::LightPoint;
+            light.light_type = LightType::Point;
 
             // parse the attenuation coefficient
             let Some(attenuation) = light_data.get("attenuationCoeff") else {
@@ -307,7 +318,7 @@ impl ScenefileReader {
                     return false;
                 }
             }
-            light.light_type = LightType::LightSpot;
+            light.light_type = LightType::Spot;
 
             // parse direction
             let Some(direction_array) = light_data["direction"].as_array() else {
@@ -384,7 +395,9 @@ impl ScenefileReader {
         let required_fields = ["position", "up", "heightAngle"];
         let optional_fields = ["aperture", "focalLength", "look", "focus"];
         for field in cameradata.keys() {
-            if !required_fields.contains(&field.as_str()) && !optional_fields.contains(&field.as_str()) {
+            if !required_fields.contains(&field.as_str())
+                && !optional_fields.contains(&field.as_str())
+            {
                 println!("unknown field \"{}\" on cameraData object", field);
                 return false;
             }
@@ -548,17 +561,28 @@ impl ScenefileReader {
     ) -> bool {
         let required_fields = ["name"];
         let optional_fields = [
-            "translate", "rotate", "scale", "matrix", "lights", "primitives", "groups",
+            "translate",
+            "rotate",
+            "scale",
+            "matrix",
+            "lights",
+            "primitives",
+            "groups",
         ];
         for field in template_group.keys() {
-            if !required_fields.contains(&field.as_str()) && !optional_fields.contains(&field.as_str()) {
+            if !required_fields.contains(&field.as_str())
+                && !optional_fields.contains(&field.as_str())
+            {
                 println!("unknown field \"{}\" on templateGroup object", field);
                 return false;
             }
         }
         for field in required_fields {
             if !template_group.contains_key(field) {
-                println!("missing required field \"{}\" on templateGroup object", field);
+                println!(
+                    "missing required field \"{}\" on templateGroup object",
+                    field
+                );
                 return false;
             }
         }
@@ -573,7 +597,8 @@ impl ScenefileReader {
 
         let template_node: SceneNodeRef = Rc::new(RefCell::new(SceneNode::default()));
         self.nodes.push(template_node.clone());
-        self.templates.insert(name.to_string(), template_node.clone());
+        self.templates
+            .insert(name.to_string(), template_node.clone());
 
         self.parse_group_data(template_group, &template_node)
     }
@@ -586,7 +611,14 @@ impl ScenefileReader {
         node: &SceneNodeRef,
     ) -> bool {
         let optional_fields = [
-            "name", "translate", "rotate", "scale", "matrix", "lights", "primitives", "groups",
+            "name",
+            "translate",
+            "rotate",
+            "scale",
+            "matrix",
+            "lights",
+            "primitives",
+            "groups",
         ];
         for field in object.keys() {
             if !optional_fields.contains(&field.as_str()) {
@@ -614,11 +646,8 @@ impl ScenefileReader {
                 return false;
             };
 
-            let mut translation = SceneTransformation {
-                transformation_type: TransformationType::TransformationTranslate,
-                ..Default::default()
-            };
-            translation.translate = Vec3::new(x as f32, y as f32, z as f32);
+            let translation =
+                SceneTransformation::Translate(Vec3::new(x as f32, y as f32, z as f32));
 
             node.borrow_mut().transformations.push(translation);
         }
@@ -643,11 +672,9 @@ impl ScenefileReader {
                 return false;
             };
 
-            let rotation = SceneTransformation {
-                transformation_type: TransformationType::TransformationRotate,
-                rotate: Vec3::new(x as f32, y as f32, z as f32),
+            let rotation = SceneTransformation::Rotate {
+                axis: Vec3::new(x as f32, y as f32, z as f32),
                 angle: (angle as f32) * PI / 180.0,
-                ..Default::default()
             };
 
             node.borrow_mut().transformations.push(rotation);
@@ -672,11 +699,8 @@ impl ScenefileReader {
                 return false;
             };
 
-            let scale_transform = SceneTransformation {
-                transformation_type: TransformationType::TransformationScale,
-                scale: Vec3::new(x as f32, y as f32, z as f32),
-                ..Default::default()
-            };
+            let scale_transform =
+                SceneTransformation::Scale(Vec3::new(x as f32, y as f32, z as f32));
 
             node.borrow_mut().transformations.push(scale_transform);
         }
@@ -691,11 +715,6 @@ impl ScenefileReader {
                 println!("group matrix must be 4x4");
                 return false;
             }
-
-            let mut matrix_transformation = SceneTransformation {
-                transformation_type: TransformationType::TransformationMatrix,
-                ..Default::default()
-            };
 
             let mut cols = [[0.0f32; 4]; 4];
             for (row_index, row) in matrix_array.iter().enumerate() {
@@ -717,14 +736,15 @@ impl ScenefileReader {
                     cols[col_index][row_index] = val as f32;
                 }
             }
-            matrix_transformation.matrix = Mat4::from_cols_array(&[
-                cols[0][0], cols[0][1], cols[0][2], cols[0][3],
-                cols[1][0], cols[1][1], cols[1][2], cols[1][3],
-                cols[2][0], cols[2][1], cols[2][2], cols[2][3],
-                cols[3][0], cols[3][1], cols[3][2], cols[3][3],
-            ]);
+            let matrix_transformation = SceneTransformation::Matrix(Mat4::from_cols_array(&[
+                cols[0][0], cols[0][1], cols[0][2], cols[0][3], cols[1][0], cols[1][1], cols[1][2],
+                cols[1][3], cols[2][0], cols[2][1], cols[2][2], cols[2][3], cols[3][0], cols[3][1],
+                cols[3][2], cols[3][3],
+            ]));
 
-            node.borrow_mut().transformations.push(matrix_transformation);
+            node.borrow_mut()
+                .transformations
+                .push(matrix_transformation);
         }
 
         // parse lights if any
@@ -818,12 +838,26 @@ impl ScenefileReader {
     ) -> bool {
         let required_fields = ["type"];
         let optional_fields = [
-            "meshFile", "ambient", "diffuse", "specular", "reflective", "transparent",
-            "shininess", "ior", "blend", "textureFile", "textureU", "textureV", "bumpMapFile",
-            "bumpMapU", "bumpMapV",
+            "meshFile",
+            "ambient",
+            "diffuse",
+            "specular",
+            "reflective",
+            "transparent",
+            "shininess",
+            "ior",
+            "blend",
+            "textureFile",
+            "textureU",
+            "textureV",
+            "bumpMapFile",
+            "bumpMapU",
+            "bumpMapV",
         ];
         for field in prim.keys() {
-            if !required_fields.contains(&field.as_str()) && !optional_fields.contains(&field.as_str()) {
+            if !required_fields.contains(&field.as_str())
+                && !optional_fields.contains(&field.as_str())
+            {
                 println!("unknown field \"{}\" on primitive object", field);
                 return false;
             }
@@ -840,29 +874,18 @@ impl ScenefileReader {
             return false;
         };
 
-        // Default primitive
-        let mut primitive = ScenePrimitive::default();
-        primitive.material.clear();
-        primitive.primitive_type = PrimitiveType::PrimitiveCube;
-        primitive.material.texture_map.is_used = false;
-        primitive.material.bump_map.is_used = false;
-        primitive.material.c_diffuse.x = 1.0;
-        primitive.material.c_diffuse.y = 1.0;
-        primitive.material.c_diffuse.z = 1.0;
-
         let basepath: PathBuf = Path::new(&self.file_name)
             .parent()
             .and_then(Path::parent)
             .map(Path::to_path_buf)
             .unwrap_or_default();
 
-        match prim_type {
-            "sphere" => primitive.primitive_type = PrimitiveType::PrimitiveSphere,
-            "cube" => primitive.primitive_type = PrimitiveType::PrimitiveCube,
-            "cylinder" => primitive.primitive_type = PrimitiveType::PrimitiveCylinder,
-            "cone" => primitive.primitive_type = PrimitiveType::PrimitiveCone,
+        let primitive_type = match prim_type {
+            "sphere" => PrimitiveType::Sphere,
+            "cube" => PrimitiveType::Cube,
+            "cylinder" => PrimitiveType::Cylinder,
+            "cone" => PrimitiveType::Cone,
             "mesh" => {
-                primitive.primitive_type = PrimitiveType::PrimitiveMesh;
                 let Some(mesh_file) = prim.get("meshFile") else {
                     println!("primitive type mesh must contain field meshFile");
                     return false;
@@ -872,13 +895,24 @@ impl ScenefileReader {
                     return false;
                 };
 
-                primitive.meshfile = basepath.join(mesh_file).to_string_lossy().into_owned();
+                PrimitiveType::Mesh(basepath.join(mesh_file).to_string_lossy().into_owned())
             }
             other => {
                 println!("unknown primitive type \"{}\"", other);
                 return false;
             }
-        }
+        };
+
+        // Default material
+        let mut material = SceneMaterial::default();
+        material.c_diffuse.x = 1.0;
+        material.c_diffuse.y = 1.0;
+        material.c_diffuse.z = 1.0;
+
+        let mut primitive = ScenePrimitive {
+            primitive_type,
+            material,
+        };
 
         if let Some(ambient) = prim.get("ambient") {
             let Some(ambient_array) = ambient.as_array() else {
@@ -1000,17 +1034,11 @@ impl ScenefileReader {
                 return false;
             };
 
-            primitive.material.texture_map.filename =
-                basepath.join(texture_file).to_string_lossy().into_owned();
-            primitive.material.texture_map.repeat_u = prim
-                .get("textureU")
-                .and_then(Value::as_f64)
-                .unwrap_or(1.0) as f32;
-            primitive.material.texture_map.repeat_v = prim
-                .get("textureV")
-                .and_then(Value::as_f64)
-                .unwrap_or(1.0) as f32;
-            primitive.material.texture_map.is_used = true;
+            primitive.material.texture_map = Some(SceneFileMap {
+                filename: basepath.join(texture_file).to_string_lossy().into_owned(),
+                repeat_u: prim.get("textureU").and_then(Value::as_f64).unwrap_or(1.0) as f32,
+                repeat_v: prim.get("textureV").and_then(Value::as_f64).unwrap_or(1.0) as f32,
+            });
         }
 
         if let Some(bump_map_file) = prim.get("bumpMapFile") {
@@ -1019,17 +1047,11 @@ impl ScenefileReader {
                 return false;
             };
 
-            primitive.material.bump_map.filename =
-                basepath.join(bump_map_file).to_string_lossy().into_owned();
-            primitive.material.bump_map.repeat_u = prim
-                .get("bumpMapU")
-                .and_then(Value::as_f64)
-                .unwrap_or(1.0) as f32;
-            primitive.material.bump_map.repeat_v = prim
-                .get("bumpMapV")
-                .and_then(Value::as_f64)
-                .unwrap_or(1.0) as f32;
-            primitive.material.bump_map.is_used = true;
+            primitive.material.bump_map = Some(SceneFileMap {
+                filename: basepath.join(bump_map_file).to_string_lossy().into_owned(),
+                repeat_u: prim.get("bumpMapU").and_then(Value::as_f64).unwrap_or(1.0) as f32,
+                repeat_v: prim.get("bumpMapV").and_then(Value::as_f64).unwrap_or(1.0) as f32,
+            });
         }
 
         node.borrow_mut().primitives.push(primitive);

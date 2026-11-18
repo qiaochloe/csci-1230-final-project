@@ -1,8 +1,3 @@
-// The scene-parsing utils (SceneParser, ScenefileReader, ShaderLoader) aren't
-// wired into the render loop yet -- same as the C++ stencil, where nothing
-// calls them until the student's own code does.
-#![allow(dead_code)]
-
 mod realtime;
 mod settings;
 mod ui;
@@ -30,7 +25,7 @@ use settings::Settings;
 use ui::{MainWindow, UiAction};
 use utils::aspect_ratio::apply_aspect_ratio;
 
-const ASPECT_RATIO: f32 = 3.0 / 4.0; // matches aspectRatioWidget->setAspectWidget(realtime, 3.f/4.f)
+const ASPECT_RATIO: f32 = 3.0 / 4.0;
 
 struct App {
     window: Option<Window>,
@@ -86,7 +81,7 @@ impl App {
                 if let Some(path) = dialog.pick_file() {
                     println!("Loaded scenefile: \"{}\".", path.display());
                     self.settings.scene_file_path = path.to_string_lossy().into_owned();
-                    self.realtime.scene_changed();
+                    self.realtime.scene_changed(&self.settings.scene_file_path);
                 } else {
                     println!("Failed to load null scenefile.");
                 }
@@ -131,8 +126,7 @@ impl ApplicationHandler<()> for App {
             .with_inner_size(winit::dpi::LogicalSize::new(800.0, 600.0));
 
         let template = ConfigTemplateBuilder::new();
-        let display_builder =
-            DisplayBuilder::new().with_window_attributes(Some(window_attributes));
+        let display_builder = DisplayBuilder::new().with_window_attributes(Some(window_attributes));
 
         let (window, gl_config) = display_builder
             .build(event_loop, template, |configs| {
@@ -188,8 +182,12 @@ impl ApplicationHandler<()> for App {
         self.device_pixel_ratio = window.scale_factor();
 
         let size = window.inner_size();
-        self.realtime
-            .init_gl(&gl, size.width as i32, size.height as i32, self.device_pixel_ratio);
+        self.realtime.init_gl(
+            &gl,
+            size.width as i32,
+            size.height as i32,
+            self.device_pixel_ratio,
+        );
 
         self.main_window.apply_defaults(&mut self.settings);
 
@@ -213,7 +211,12 @@ impl ApplicationHandler<()> for App {
         self.last_tick = Instant::now();
     }
 
-    fn window_event(&mut self, event_loop: &ActiveEventLoop, window_id: WindowId, event: WindowEvent) {
+    fn window_event(
+        &mut self,
+        event_loop: &ActiveEventLoop,
+        window_id: WindowId,
+        event: WindowEvent,
+    ) {
         let Some(window) = &self.window else { return };
         if window.id() != window_id {
             return;
@@ -240,7 +243,8 @@ impl ApplicationHandler<()> for App {
                             NonZeroU32::new(size.width).unwrap(),
                             NonZeroU32::new(size.height).unwrap(),
                         );
-                        self.realtime.resize_gl(gl, size.width as i32, size.height as i32);
+                        self.realtime
+                            .resize_gl(gl, size.width as i32, size.height as i32);
                     }
                 }
             }
@@ -340,7 +344,8 @@ impl App {
         }
 
         if let Some(state) = &mut self.egui_winit_state {
-            state.handle_platform_output(self.window.as_ref().unwrap(), full_output.platform_output);
+            state
+                .handle_platform_output(self.window.as_ref().unwrap(), full_output.platform_output);
         }
 
         let clipped_primitives = self

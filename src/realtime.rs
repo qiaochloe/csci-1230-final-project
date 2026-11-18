@@ -5,17 +5,22 @@ use glam::Vec2;
 use glow::HasContext;
 use winit::keyboard::KeyCode;
 
+use crate::utils::sceneparser::{RenderData, SceneParser};
+
 pub struct Realtime {
     // Tick Related Variables
     last_tick: Instant, // Stores time of the last tick, to compute delta time between frames
 
     // Input Related Variables
-    mouse_down: bool,                        // Stores state of left mouse button
-    prev_mouse_pos: Vec2,                     // Stores mouse position
-    key_map: HashMap<KeyCode, bool>,          // Stores whether keys are pressed or not
+    mouse_down: bool,                // Stores state of left mouse button
+    prev_mouse_pos: Vec2,            // Stores mouse position
+    key_map: HashMap<KeyCode, bool>, // Stores whether keys are pressed or not
 
     // Device Correction Variables
     device_pixel_ratio: f64,
+
+    // Scene Data
+    render_data: RenderData,
 }
 
 impl Realtime {
@@ -35,13 +40,20 @@ impl Realtime {
             prev_mouse_pos: Vec2::new(0.0, 0.0),
             key_map,
             device_pixel_ratio: 1.0,
+            render_data: RenderData::default(),
         }
     }
 
     // ================== Rendering the Scene!
 
     // Called once at the start of the program
-    pub fn init_gl(&mut self, gl: &glow::Context, width: i32, height: i32, device_pixel_ratio: f64) {
+    pub fn init_gl(
+        &mut self,
+        gl: &glow::Context,
+        width: i32,
+        height: i32,
+        device_pixel_ratio: f64,
+    ) {
         self.device_pixel_ratio = device_pixel_ratio;
         self.last_tick = Instant::now();
 
@@ -87,7 +99,13 @@ impl Realtime {
         // Students: anything requiring OpenGL calls when the program exits should be done here
     }
 
-    pub fn scene_changed(&mut self) {
+    pub fn scene_changed(&mut self, scene_file_path: &str) {
+        let mut render_data = RenderData::default();
+        if SceneParser::parse(scene_file_path, &mut render_data) {
+            self.render_data = render_data;
+        } else {
+            eprintln!("Error loading scene: \"{}\".", scene_file_path);
+        }
         // asks for a paint_gl() call to occur
     }
 
@@ -141,13 +159,21 @@ impl Realtime {
     }
 
     // DO NOT EDIT
-    pub fn save_viewport_image(&mut self, gl: &glow::Context, width: i32, height: i32, file_path: &str) {
+    pub fn save_viewport_image(
+        &mut self,
+        gl: &glow::Context,
+        width: i32,
+        height: i32,
+        file_path: &str,
+    ) {
         let fixed_width = width;
         let fixed_height = height;
 
         unsafe {
             // Create Frame Buffer
-            let fbo = gl.create_framebuffer().expect("failed to create framebuffer");
+            let fbo = gl
+                .create_framebuffer()
+                .expect("failed to create framebuffer");
             gl.bind_framebuffer(glow::FRAMEBUFFER, Some(fbo));
 
             // Create a color attachment texture
@@ -173,7 +199,9 @@ impl Realtime {
             );
 
             // Optional: Create a depth buffer if your rendering uses depth testing
-            let rbo = gl.create_renderbuffer().expect("failed to create renderbuffer");
+            let rbo = gl
+                .create_renderbuffer()
+                .expect("failed to create renderbuffer");
             gl.bind_renderbuffer(glow::RENDERBUFFER, Some(rbo));
             gl.renderbuffer_storage(
                 glow::RENDERBUFFER,
