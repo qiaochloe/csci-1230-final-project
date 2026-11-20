@@ -280,6 +280,12 @@ impl Realtime {
         }
     }
 
+    /// The live camera, with keyboard and mouse movement already applied. `None`
+    /// until a scene file provides camera data
+    pub fn camera(&self) -> Option<&Camera> {
+        self.camera.as_ref()
+    }
+
     pub fn settings_changed(&mut self, gl: &glow::Context, settings: &Settings) {
         self.near_plane = settings.near_plane;
         self.far_plane = settings.far_plane;
@@ -363,6 +369,10 @@ impl Realtime {
             // Clear and render your scene here
             gl.clear(glow::COLOR_BUFFER_BIT | glow::DEPTH_BUFFER_BIT);
             self.paint_gl(gl);
+
+            // Without this, the default alignment of 4 pads each RGB row whenever
+            // width * 3 is not a multiple of 4, shearing the image and overrunning the buffer
+            gl.pixel_store_i32(glow::PACK_ALIGNMENT, 1);
 
             // Read pixels from framebuffer
             let mut pixels = vec![0u8; (fixed_width * fixed_height * 3) as usize];

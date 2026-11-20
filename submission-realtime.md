@@ -103,6 +103,25 @@ Each shape has a VAO and VBO which is regenerated each time param1 and param2 ch
 
 I used AI to translate the C++ stencil to Rust (commit e76d7a6). I also used it to refactor the lights and matrix transformations into enums, as in my raytracer code. 
 
+I also used AI to help me figure out the GUI code for the "Connect to Raytracer" extra credit. I wanted to be able to display the raytraced output in another window with a progress bar.
+
 ### Known Bugs
 
 ### Extra Credit
+
+#### Connect to Raytracer
+
+The raytracer is added as a git submodule at `vendor/ray`. There is a Cargo feature named `raytracer` whcih gates the feature. The raytracer feature is enabled by default when you run `cargo run`, but can be disabled with `cargo run --no-default-features`.
+
+The sidebar has a "Render" button that renders the loaded scene from wherever the camera is using the raytracer. The sidebar also contains controls for resolution, shadows, reflections, refraction, textures, supersampling, and recursion depth, which is turned into an in-memory `Ini` that is passed to the raytracer's `Config::from_ini` function.
+
+The raytracer reads the scene file with its own parser, so it will draw meshes and textures that the rasterizer skips. It also reads the live `Camera` data from the realtime renderer and converts it into its own `Camera` object using `raytrace::camera_data`.
+
+A full render could take a long time, so `raytrace::job` runs it on a background thread and sends the finished image back over a channel. I had to rewrite `RayTracer::render` because the original does not allow you to watch or stop a render in-progress, and I did not want to edit the original submodule. This `render` function adds an atomic pixel counter and an atomic cancel flag, which are needed for the progress bar and the Cancel button. 
+
+Here are a few scenes at an arbitrary camera angle, with reflections and textures turned on for the raytracer.
+
+| Scene | Realtime | Raytraced |
+| :---: | :------: | :-------: |
+| `scenefiles/realtime/optional/recursive_sphere_4.json` | ![](student_outputs/realtime/extra_credit/arbitrary_recursive_sphere_4_realtime.png) | ![](student_outputs/realtime/extra_credit/arbitrary_recursive_sphere_4_raytraced.png) |
+| `scenefiles/antialias/optional/mirror_primitives.json` | ![](student_outputs/realtime/extra_credit/arbitrary_mirror_primitives_realtime.png) | ![](student_outputs/realtime/extra_credit/arbitrary_mirror_primitives_raytraced.png) |

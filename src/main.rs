@@ -16,6 +16,8 @@ use winit::keyboard::PhysicalKey;
 use winit::window::{Window, WindowAttributes, WindowId};
 
 use realtime::ASPECT_RATIO;
+#[cfg(feature = "raytracer")]
+use realtime::raytrace::{self, RaytraceViewer};
 use realtime::realtime::Realtime;
 use realtime::settings::Settings;
 use realtime::ui::{MainWindow, UiAction};
@@ -35,6 +37,9 @@ struct App {
     settings: Settings,
     main_window: MainWindow,
 
+    #[cfg(feature = "raytracer")]
+    raytrace_viewer: RaytraceViewer,
+
     device_pixel_ratio: f64,
     last_tick: Instant,
     cursor_pos: (f32, f32),
@@ -53,6 +58,10 @@ impl App {
             realtime: Realtime::new(),
             settings: Settings::new(),
             main_window: MainWindow::new(),
+
+            #[cfg(feature = "raytracer")]
+            raytrace_viewer: RaytraceViewer::default(),
+
             device_pixel_ratio: 1.0,
             last_tick: Instant::now(),
             cursor_pos: (0.0, 0.0),
@@ -103,6 +112,28 @@ impl App {
                     println!("Saving image to: \"{}\".", path.display());
                     self.realtime
                         .save_viewport_image(gl, width, height, &path.to_string_lossy());
+                }
+            }
+            #[cfg(feature = "raytracer")]
+            UiAction::Raytrace => {
+                if self.settings.scene_file_path.is_empty() {
+                    println!("No scene file loaded.");
+                    return;
+                }
+                let Some(camera) = self.realtime.camera() else {
+                    println!("No camera to render from.");
+                    return;
+                };
+                let camera_data = raytrace::camera_data(camera);
+
+                match raytrace::config::from_settings(&self.settings) {
+                    Ok((config, canvas)) => self.raytrace_viewer.start(
+                        self.settings.scene_file_path.clone(),
+                        camera_data,
+                        config,
+                        canvas,
+                    ),
+                    Err(why) => eprintln!("Invalid raytracer settings. {why}"),
                 }
             }
         }
@@ -302,6 +333,13 @@ impl App {
         // action) don't conflict with holding a borrow of self.gl.
         let gl = self.gl.clone().unwrap();
 
+        // Pick up a finished ray trace before the egui pass, so the window can
+        // show the image on this frame
+        #[cfg(feature = "raytracer")]
+        self.raytrace_viewer.poll(&self.egui_ctx);
+        #[cfg(feature = "raytracer")]
+        let scene_path = self.settings.scene_file_path.clone();
+
         let raw_input = self
             .egui_winit_state
             .as_mut()
@@ -319,6 +357,9 @@ impl App {
                 }
             });
             sidebar_width = panel_response.response.rect.width();
+
+            #[cfg(feature = "raytracer")]
+            self.raytrace_viewer.ui(ctx, &scene_path);
         });
 
         let size = self.window.as_ref().unwrap().inner_size();

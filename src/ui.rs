@@ -4,6 +4,9 @@ use crate::settings::Settings;
 pub enum UiAction {
     UploadFile,
     SaveImage,
+    // Render the current scene from the current viewpoint with the ray tracer
+    #[cfg(feature = "raytracer")]
+    Raytrace,
 }
 
 // Everything the UI pass produced this frame
@@ -83,6 +86,31 @@ impl MainWindow {
         {
             settings.far_plane = self.far_value as f32;
             settings_changed = true;
+        }
+
+        #[cfg(feature = "raytracer")]
+        {
+            ui.heading("Raytracer");
+            if ui.button("Render").clicked() {
+                actions.push(UiAction::Raytrace);
+            }
+            ui.horizontal(|ui| {
+                ui.label("Width:");
+                ui.add(egui::DragValue::new(&mut settings.rt_width).range(64..=4096));
+                ui.label("Height:");
+                ui.add(egui::DragValue::new(&mut settings.rt_height).range(64..=4096));
+            });
+            ui.checkbox(&mut settings.rt_shadows, "Shadows");
+            ui.checkbox(&mut settings.rt_reflect, "Reflections");
+            ui.checkbox(&mut settings.rt_refract, "Refraction");
+            ui.checkbox(&mut settings.rt_texture, "Textures");
+            ui.checkbox(&mut settings.rt_super_sample, "Supersampling");
+            if settings.rt_super_sample {
+                ui.label("Samples per Pixel:");
+                ui.add(egui::Slider::new(&mut settings.rt_samples_per_pixel, 1..=64));
+            }
+            ui.label("Max Recursive Depth:");
+            ui.add(egui::Slider::new(&mut settings.rt_max_depth, 0..=10));
         }
 
         ui.heading("Extra Credit");
