@@ -1,24 +1,18 @@
 use crate::settings::Settings;
 
-// Action requested by the sidebar UI that needs resources (the GL context,
-// the window) the UI panel itself doesn't own. The caller (main.rs) performs
-// the actual work, mirroring how MainWindow::onUploadFile / onSaveImage call
-// into `realtime` in the C++ stencil.
+// Action requested by the sidebar UI that needs resources
 pub enum UiAction {
     UploadFile,
     SaveImage,
 }
 
-// Everything the UI pass produced this frame: file actions to perform, and
-// whether any widget changed a value (mirrors the C++ stencil calling
-// `realtime->settingsChanged()` from every on*Changed slot).
+// Everything the UI pass produced this frame
 pub struct UiResult {
     pub actions: Vec<UiAction>,
     pub settings_changed: bool,
 }
 
-// Mirrors MainWindow from mainwindow.h/.cpp: owns the sidebar widget state
-// and keeps `settings` in sync as the user drags sliders / toggles checkboxes.
+// Sidebar widget state to keep settings in sync
 pub struct MainWindow {
     p1_value: i32,
     p2_value: i32,
@@ -28,26 +22,15 @@ pub struct MainWindow {
 
 impl MainWindow {
     pub fn new() -> Self {
-        let mut window = MainWindow {
-            p1_value: 1,
-            p2_value: 1,
-            near_value: 1.0,
-            far_value: 1.0,
-        };
-
-        // Set default values of 5 for tesselation parameters
-        window.p1_value = 5;
-        window.p2_value = 5;
-
-        // Set default values for near and far planes
-        window.near_value = 0.1;
-        window.far_value = 10.0;
-
-        window
+        MainWindow {
+            p1_value: 5,
+            p2_value: 5,
+            near_value: 0.1,
+            far_value: 100.0,
+        }
     }
 
-    // Applies the current widget state onto `settings` the way initialize()
-    // does in the C++ stencil, before the first settingsChanged() fires.
+    // Applies the current widget state onto `settings`
     pub fn apply_defaults(&self, settings: &mut Settings) {
         settings.shape_parameter1 = self.p1_value;
         settings.shape_parameter2 = self.p2_value;

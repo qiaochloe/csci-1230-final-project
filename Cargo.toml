@@ -16,3 +16,4 @@ egui_glow = "0.29"
 image = "0.25"
 serde_json = "1"
 rfd = "0.15"
+bytemuck = { version = "1", features = ["derive"] }

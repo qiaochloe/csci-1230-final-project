@@ -77,7 +77,31 @@ Paste your output on top of this comment!
 
 ### Design Choices
 
+I replaced the C++ and Qt stencil code with an equivalent Rust stencil. Here is a list of Rust crates that replaced Qt, GLM, and GLEW.
+
+| Purpose                                      | Original                                 | Rust Equivalent                          |
+| -------------------------------------------- | ---------------------------------------- | ---------------------------------------- |
+| Math (vectors/matrices)                      | GLM                                      | glam                                     |
+| OpenGL bindings and function loading         | GLEW                                     | glow                                     |
+| Window creation, keyboard and mouse events   | QApplication, QMainWindow, QWidget       | winit                                    |
+| OpenGL context and drawing surface           | QOpenGLWidget, QSurfaceFormat            | glutin, glutin-winit, raw-window-handle  |
+| GUI widgets (sliders, spin boxes, checkboxes) | Qt Widgets                              | egui, egui-winit, egui_glow              |
+| JSON scene-file parsing                      | QJsonDocument, QJsonObject, QJsonArray   | serde_json                               |
+| Image encoding for saved screenshots         | QImage                                   | image                                    |
+| File open/save dialogs                       | QFileDialog                              | rfd                                      |
+| Vertex data to bytes | reinterpret_cast                         | bytemuck                                 |
+| Frame timing                                 | QElapsedTimer, QTimer                    | std::time::Instant                       |
+| Shader source loading                        | Qt resource system, QFile                | std::fs                                  |
+
+The Qt stencil letterboxes the viewport with an `AspectRatioWidget`. egui has no equivalent widget, so `utils/aspect_ratio.rs` keeps the same math and `main.rs` uses the result to center the GL viewport next to the sidebar.
+
+Unlike the C++ reference, the rust gui framework `egui` also modifies the OpenGL context. `egui_glow::Painter::prepare_painting` runs `disable(CULL_FACE)`, `disable(DEPTH_TEST)`, `enable(BLEND)`, and `viewport(0, 0, full window)` in every frame, so I have to restore the state in `paint_gl` on every frame (instead of only in `init_gl`).
+
+Each shape has a VAO and VBO which is regenerated each time param1 and param2 changes. To better organize the shapes, I created a `Builder` trait. Shapes implement the `build` function, which is passed into `Shape::new` to create a shape object with the vertex data.
+
 ### Collaboration/References
+
+I used AI to translate the C++ stencil to Rust (commit e76d7a6). I also used it to refactor the lights and matrix transformations into enums, as in my raytracer code. 
 
 ### Known Bugs
 

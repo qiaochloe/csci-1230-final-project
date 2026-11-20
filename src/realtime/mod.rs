@@ -1,0 +1,398 @@
+mod lights;
+mod movement;
+mod shape;
+mod uniforms;
+
+use std::collections::HashMap;
+use std::time::Instant;
+
+use glam::{Mat3, Vec2};
+use glow::{HasContext, Program};
+use winit::keyboard::KeyCode;
+
+use crate::camera::Camera;
+use crate::geometry::{
+    Builder, cone::ConeBuilder, cube::CubeBuilder, cylinder::CylinderBuilder, sphere::SphereBuilder,
+};
+use crate::settings::Settings;
+use crate::utils::{
+    scenedata::PrimitiveType,
+    sceneparser::{RenderData, SceneParser},
+    shaderloader::ShaderLoader,
+};
+
+use lights::LightUniforms;
+use shape::Shape;
+use uniforms::UniformLocations;
+
+pub struct Realtime {
+    // Tick variables
+    last_tick: Instant, // Stores time of the last tick, to compute delta time between frames
+
+    // Input variables
+    mouse_down: bool,                // Stores state of left mouse button
+    prev_mouse_pos: Vec2,            // Stores mouse position
+    key_map: HashMap<KeyCode, bool>, // Stores whether keys are pressed or not
+
+    // Device correction variables
+    device_pixel_ratio: f64,
+
+    // Scene data
+    render_data: RenderData,
+    camera: Option<Camera>, // None until a scene file provides camera data
+    near_plane: f32,
+    far_plane: f32,
+    param1: i32,
+    param2: i32,
+
+    // GL data
+    shader: Option<Program>,
+    locations: UniformLocations,
+    shapes: Vec<Shape>, // One per primitive type, ordered by `shape_index`
+}
+
+impl Realtime {
+    pub fn new() -> Self {
+        let mut key_map = HashMap::new();
+        key_map.insert(KeyCode::KeyW, false);
+        key_map.insert(KeyCode::KeyA, false);
+        key_map.insert(KeyCode::KeyS, false);
+        key_map.insert(KeyCode::KeyD, false);
+        key_map.insert(KeyCode::ControlLeft, false);
+        key_map.insert(KeyCode::ControlRight, false);
+        key_map.insert(KeyCode::Space, false);
+
+        Realtime {
+            last_tick: Instant::now(),
+            mouse_down: false,
+            prev_mouse_pos: Vec2::new(0.0, 0.0),
+            key_map,
+            device_pixel_ratio: 1.0,
+            render_data: RenderData::default(),
+            camera: None,
+
+            near_plane: 0.1,
+            far_plane: 100.0,
+            param1: 1,
+            param2: 1,
+            shader: None,
+            locations: UniformLocations::default(),
+            shapes: Vec::new(),
+        }
+    }
+
+    // Called once at the start of the program
+    pub fn init_gl(
+        &mut self,
+        gl: &glow::Context,
+        width: i32,
+        height: i32,
+        device_pixel_ratio: f64,
+    ) {
+        self.device_pixel_ratio = device_pixel_ratio;
+        self.last_tick = Instant::now();
+
+        unsafe {
+            // Tell OpenGL how big the screen is
+            gl.viewport(
+                0,
+                0,
+                (width as f64 * self.device_pixel_ratio) as i32,
+                (height as f64 * self.device_pixel_ratio) as i32,
+            );
+            // The other OpenGL settings are set every time in paint_gl
+            // because `egui` also modifies them on every frame
+        }
+
+        // Create and bind the shader program
+        let shader = ShaderLoader::create_shader_program(
+            gl,
+            "resources/shaders/default.vert",
+            "resources/shaders/default.frag",
+        )
+        .unwrap();
+        self.shader = Some(shader);
+
+        // Load uniforms and get their locations
+        self.locations = unsafe { UniformLocations::load(gl, shader) };
+        // Build shape data
+        self.build_shapes(gl, self.param1, self.param2);
+    }
+
+    /// Index of a primitive's tessellated Shape in `Realtime::shapes`
+    fn shape_index(primitive_type: &PrimitiveType) -> Option<usize> {
+        match primitive_type {
+            PrimitiveType::Cube => Some(0),
+            PrimitiveType::Cone => Some(1),
+            PrimitiveType::Cylinder => Some(2),
+            PrimitiveType::Sphere => Some(3),
+            PrimitiveType::Mesh(_) => None,
+        }
+    }
+
+    // Builds the four primitive Shapes from scratch. Called once in
+    // init_gl and whenever the tessellation parameters change.
+    fn build_shapes(&mut self, gl: &glow::Context, param1: i32, param2: i32) {
+        self.destroy_shapes(gl);
+        self.shapes = vec![
+            Shape::new(gl, &CubeBuilder::new(param1, param2).build()),
+            Shape::new(gl, &ConeBuilder::new(param1, param2).build()),
+            Shape::new(gl, &CylinderBuilder::new(param1, param2).build()),
+            Shape::new(gl, &SphereBuilder::new(param1, param2).build()),
+        ];
+    }
+
+    fn destroy_shapes(&mut self, gl: &glow::Context) {
+        for shape in std::mem::take(&mut self.shapes) {
+            shape.destroy(gl);
+        }
+    }
+
+    // Called whenever the OpenGL context changes or by an update() request
+    pub fn paint_gl(&mut self, gl: &glow::Context) {
+        unsafe {
+            gl.enable(glow::DEPTH_TEST);
+            gl.enable(glow::CULL_FACE);
+            gl.disable(glow::BLEND);
+            gl.disable(glow::SCISSOR_TEST);
+
+            gl.clear_color(0.0, 0.0, 0.0, 1.0);
+            gl.clear(glow::COLOR_BUFFER_BIT | glow::DEPTH_BUFFER_BIT);
+        }
+
+        // Nothing to draw until a scene file has been loaded
+        let Some(camera) = &self.camera else { return };
+
+        unsafe {
+            // Use the shader program
+            gl.use_program(self.shader);
+
+            // Get the view and projection matrices and set them in uniform
+            let aspect = 1.0 / crate::ASPECT_RATIO;
+            let view = camera.view_matrix();
+            let proj = camera.proj_matrix(aspect, self.near_plane, self.far_plane);
+
+            gl.uniform_matrix_4_f32_slice(
+                self.locations.view_matrix.as_ref(),
+                false,
+                &view.to_cols_array(),
+            );
+            gl.uniform_matrix_4_f32_slice(
+                self.locations.proj_matrix.as_ref(),
+                false,
+                &proj.to_cols_array(),
+            );
+
+            // Set the other constants in global data
+            gl.uniform_1_f32(self.locations.ka.as_ref(), self.render_data.global_data.ka);
+            gl.uniform_1_f32(self.locations.kd.as_ref(), self.render_data.global_data.kd);
+            gl.uniform_1_f32(self.locations.ks.as_ref(), self.render_data.global_data.ks);
+
+            // Set lights
+            let light_uniforms = LightUniforms::pack(&self.render_data.lights);
+            light_uniforms.upload(gl, &self.locations);
+
+            // Set the camera position
+            let camera_pos = camera.pos();
+            gl.uniform_3_f32(
+                self.locations.camera_pos.as_ref(),
+                camera_pos.x,
+                camera_pos.y,
+                camera_pos.z,
+            );
+
+            // Iterate through the shapes
+            for render_shape in &self.render_data.shapes {
+                // Set the CTM
+                gl.uniform_matrix_4_f32_slice(
+                    self.locations.model_matrix.as_ref(),
+                    false,
+                    &render_shape.ctm.to_cols_array(),
+                );
+
+                // Normals transform by the inverse transpose
+                let normal_matrix = Mat3::from_mat4(render_shape.ctm).inverse().transpose();
+                gl.uniform_matrix_3_f32_slice(
+                    self.locations.normal_matrix.as_ref(),
+                    false,
+                    &normal_matrix.to_cols_array(),
+                );
+
+                // Set shininess and material information
+                gl.uniform_1_f32(
+                    self.locations.shininess.as_ref(),
+                    render_shape.primitive.material.shininess,
+                );
+
+                let material = &render_shape.primitive.material;
+                gl.uniform_4_f32_slice(
+                    self.locations.c_ambient.as_ref(),
+                    &material.c_ambient.to_array(),
+                );
+                gl.uniform_4_f32_slice(
+                    self.locations.c_diffuse.as_ref(),
+                    &material.c_diffuse.to_array(),
+                );
+                gl.uniform_4_f32_slice(
+                    self.locations.c_specular.as_ref(),
+                    &material.c_specular.to_array(),
+                );
+
+                // Get the shape and draw it
+                if let Some(shape) = Self::shape_index(&render_shape.primitive.primitive_type)
+                    .and_then(|i| self.shapes.get(i))
+                {
+                    shape.draw(gl);
+                }
+            }
+
+            // Unbind program
+            gl.use_program(None);
+        }
+    }
+
+    // Called when window size changes
+    pub fn resize_gl(&mut self, gl: &glow::Context, width: i32, height: i32) {
+        // Tells OpenGL how big the screen is
+        unsafe {
+            gl.viewport(
+                0,
+                0,
+                (width as f64 * self.device_pixel_ratio) as i32,
+                (height as f64 * self.device_pixel_ratio) as i32,
+            );
+        }
+    }
+
+    // Called on program exit
+    pub fn finish(&mut self, gl: &glow::Context) {
+        self.destroy_shapes(gl);
+    }
+
+    pub fn scene_changed(&mut self, scene_file_path: &str) {
+        let mut render_data = RenderData::default();
+        if SceneParser::parse(scene_file_path, &mut render_data) {
+            // Loading a scene resets the camera
+            self.camera = Some(Camera::new(&render_data.camera_data));
+            self.render_data = render_data;
+        } else {
+            eprintln!("Error loading scene: \"{}\".", scene_file_path);
+        }
+    }
+
+    pub fn settings_changed(&mut self, gl: &glow::Context, settings: &Settings) {
+        self.near_plane = settings.near_plane;
+        self.far_plane = settings.far_plane;
+
+        // If the params changed, rebuild the shapes
+        if settings.shape_parameter1 != self.param1 || settings.shape_parameter2 != self.param2 {
+            self.param1 = settings.shape_parameter1;
+            self.param2 = settings.shape_parameter2;
+            self.build_shapes(gl, self.param1, self.param2);
+        }
+    }
+
+    // DO NOT EDIT
+    pub fn save_viewport_image(
+        &mut self,
+        gl: &glow::Context,
+        width: i32,
+        height: i32,
+        file_path: &str,
+    ) {
+        let fixed_width = width;
+        let fixed_height = height;
+
+        unsafe {
+            // Create Frame Buffer
+            let fbo = gl
+                .create_framebuffer()
+                .expect("failed to create framebuffer");
+            gl.bind_framebuffer(glow::FRAMEBUFFER, Some(fbo));
+
+            // Create a color attachment texture
+            let texture = gl.create_texture().expect("failed to create texture");
+            gl.bind_texture(glow::TEXTURE_2D, Some(texture));
+            gl.tex_image_2d(
+                glow::TEXTURE_2D,
+                0,
+                glow::RGB as i32,
+                fixed_width,
+                fixed_height,
+                0,
+                glow::RGB,
+                glow::UNSIGNED_BYTE,
+                None,
+            );
+            gl.framebuffer_texture_2d(
+                glow::FRAMEBUFFER,
+                glow::COLOR_ATTACHMENT0,
+                glow::TEXTURE_2D,
+                Some(texture),
+                0,
+            );
+
+            // Optional: Create a depth buffer if your rendering uses depth testing
+            let rbo = gl
+                .create_renderbuffer()
+                .expect("failed to create renderbuffer");
+            gl.bind_renderbuffer(glow::RENDERBUFFER, Some(rbo));
+            gl.renderbuffer_storage(
+                glow::RENDERBUFFER,
+                glow::DEPTH_COMPONENT,
+                fixed_width,
+                fixed_height,
+            );
+            gl.framebuffer_renderbuffer(
+                glow::FRAMEBUFFER,
+                glow::DEPTH_ATTACHMENT,
+                glow::RENDERBUFFER,
+                Some(rbo),
+            );
+
+            if gl.check_framebuffer_status(glow::FRAMEBUFFER) != glow::FRAMEBUFFER_COMPLETE {
+                eprintln!("Error: Framebuffer is not complete!");
+                gl.bind_framebuffer(glow::FRAMEBUFFER, None);
+                return;
+            }
+
+            // Render to the FBO
+            gl.bind_framebuffer(glow::FRAMEBUFFER, Some(fbo));
+            gl.viewport(0, 0, fixed_width, fixed_height);
+
+            // Clear and render your scene here
+            gl.clear(glow::COLOR_BUFFER_BIT | glow::DEPTH_BUFFER_BIT);
+            self.paint_gl(gl);
+
+            // Read pixels from framebuffer
+            let mut pixels = vec![0u8; (fixed_width * fixed_height * 3) as usize];
+            gl.read_pixels(
+                0,
+                0,
+                fixed_width,
+                fixed_height,
+                glow::RGB,
+                glow::UNSIGNED_BYTE,
+                glow::PixelPackData::Slice(&mut pixels),
+            );
+
+            // Unbind the framebuffer to return to default rendering to the screen
+            gl.bind_framebuffer(glow::FRAMEBUFFER, None);
+
+            // Convert to an image and flip it vertically
+            let image = image::RgbImage::from_raw(fixed_width as u32, fixed_height as u32, pixels)
+                .expect("pixel buffer had the wrong size");
+            let flipped_image = image::imageops::flip_vertical(&image);
+
+            // Save to file
+            if flipped_image.save(file_path).is_err() {
+                eprintln!("Failed to save image to {}", file_path);
+            }
+
+            // Clean up
+            gl.delete_texture(texture);
+            gl.delete_renderbuffer(rbo);
+            gl.delete_framebuffer(fbo);
+        }
+    }
+}

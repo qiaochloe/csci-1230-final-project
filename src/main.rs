@@ -1,8 +1,3 @@
-mod realtime;
-mod settings;
-mod ui;
-mod utils;
-
 use std::num::NonZeroU32;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -20,12 +15,11 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::PhysicalKey;
 use winit::window::{Window, WindowAttributes, WindowId};
 
-use realtime::Realtime;
-use settings::Settings;
-use ui::{MainWindow, UiAction};
-use utils::aspect_ratio::apply_aspect_ratio;
-
-const ASPECT_RATIO: f32 = 3.0 / 4.0;
+use realtime::ASPECT_RATIO;
+use realtime::realtime::Realtime;
+use realtime::settings::Settings;
+use realtime::ui::{MainWindow, UiAction};
+use realtime::utils::aspect_ratio::apply_aspect_ratio;
 
 struct App {
     window: Option<Window>,
@@ -181,7 +175,9 @@ impl ApplicationHandler<()> for App {
 
         self.device_pixel_ratio = window.scale_factor();
 
-        let size = window.inner_size();
+        let size = window
+            .inner_size()
+            .to_logical::<f64>(self.device_pixel_ratio);
         self.realtime.init_gl(
             &gl,
             size.width as i32,
@@ -190,6 +186,7 @@ impl ApplicationHandler<()> for App {
         );
 
         self.main_window.apply_defaults(&mut self.settings);
+        self.realtime.settings_changed(&gl, &self.settings);
 
         let egui_painter = egui_glow::Painter::new(gl.clone(), "", None, false)
             .expect("failed to create egui painter");
@@ -198,7 +195,7 @@ impl ApplicationHandler<()> for App {
             egui::ViewportId::ROOT,
             event_loop,
             Some(self.device_pixel_ratio as f32),
-            None,
+            window.theme(),
             None,
         );
 
@@ -222,9 +219,10 @@ impl ApplicationHandler<()> for App {
             return;
         }
 
-        if let Some(state) = &mut self.egui_winit_state {
-            let _ = state.on_window_event(window, &event);
-        }
+        let egui_consumed = match &mut self.egui_winit_state {
+            Some(state) => state.on_window_event(window, &event).consumed,
+            None => false,
+        };
 
         match event {
             WindowEvent::CloseRequested => {
@@ -243,8 +241,9 @@ impl ApplicationHandler<()> for App {
                             NonZeroU32::new(size.width).unwrap(),
                             NonZeroU32::new(size.height).unwrap(),
                         );
+                        let logical = size.to_logical::<f64>(self.device_pixel_ratio);
                         self.realtime
-                            .resize_gl(gl, size.width as i32, size.height as i32);
+                            .resize_gl(gl, logical.width as i32, logical.height as i32);
                     }
                 }
             }
@@ -259,13 +258,14 @@ impl ApplicationHandler<()> for App {
             WindowEvent::MouseInput { state, button, .. } => {
                 if button == MouseButton::Left {
                     match state {
-                        ElementState::Pressed => {
+                        ElementState::Pressed if !egui_consumed => {
                             self.realtime
                                 .mouse_press_event(self.cursor_pos.0, self.cursor_pos.1);
                         }
                         ElementState::Released => {
                             self.realtime.mouse_release_event();
                         }
+                        ElementState::Pressed => {}
                     }
                 }
             }
@@ -315,23 +315,22 @@ impl App {
                 let result = self.main_window.ui(ui, &mut self.settings);
                 actions.extend(result.actions);
                 if result.settings_changed {
-                    self.realtime.settings_changed();
+                    self.realtime.settings_changed(&gl, &self.settings);
                 }
             });
             sidebar_width = panel_response.response.rect.width();
         });
 
-        // Letterbox the GL viewport into the area to the right of the sidebar,
-        // mirroring AspectRatioWidget::applyAspectRatio from the C++ stencil.
         let size = self.window.as_ref().unwrap().inner_size();
-        let available_w = (size.width as f32 - sidebar_width).max(1.0);
+        let sidebar_px = sidebar_width * full_output.pixels_per_point;
+        let available_w = (size.width as f32 - sidebar_px).max(1.0);
         let available_h = size.height as f32;
         let (viewport_w, viewport_h) = apply_aspect_ratio(available_w, available_h, ASPECT_RATIO);
         unsafe {
             use glow::HasContext;
             gl.viewport(
-                sidebar_width as i32,
-                (available_h - viewport_h) as i32,
+                (sidebar_px + (available_w - viewport_w) / 2.0) as i32,
+                ((available_h - viewport_h) / 2.0) as i32,
                 viewport_w as i32,
                 viewport_h as i32,
             );
@@ -340,7 +339,7 @@ impl App {
         self.realtime.paint_gl(&gl);
 
         for action in actions {
-            self.handle_ui_action(action, &gl, size.width as i32, size.height as i32);
+            self.handle_ui_action(action, &gl, viewport_w as i32, viewport_h as i32);
         }
 
         if let Some(state) = &mut self.egui_winit_state {
