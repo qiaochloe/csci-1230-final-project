@@ -84,7 +84,7 @@ impl App {
                 if let Some(path) = dialog.pick_file() {
                     println!("Loaded scenefile: \"{}\".", path.display());
                     self.settings.scene_file_path = path.to_string_lossy().into_owned();
-                    self.realtime.scene_changed(&self.settings.scene_file_path);
+                    self.realtime.scene_changed(gl, &self.settings.scene_file_path);
                 } else {
                     println!("Failed to load null scenefile.");
                 }

@@ -1,6 +1,7 @@
 pub mod cone;
 pub mod cube;
 pub mod cylinder;
+pub mod mesh;
 pub mod sphere;
 use glam::Vec3;
 

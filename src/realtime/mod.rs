@@ -12,7 +12,8 @@ use winit::keyboard::KeyCode;
 
 use crate::camera::Camera;
 use crate::geometry::{
-    Builder, cone::ConeBuilder, cube::CubeBuilder, cylinder::CylinderBuilder, sphere::SphereBuilder,
+    Builder, cone::ConeBuilder, cube::CubeBuilder, cylinder::CylinderBuilder, mesh::Mesh,
+    sphere::SphereBuilder,
 };
 use crate::settings::Settings;
 use crate::utils::{
@@ -48,7 +49,8 @@ pub struct Realtime {
     // GL data
     shader: Option<Program>,
     locations: UniformLocations,
-    shapes: Vec<Shape>, // One per primitive type, ordered by `shape_index`
+    shapes: Vec<Shape>, // One per primitive type, ordered by `shape_for`
+    meshes: HashMap<String, Shape>, // One per .obj file in the loaded scene
 }
 
 impl Realtime {
@@ -78,6 +80,7 @@ impl Realtime {
             shader: None,
             locations: UniformLocations::default(),
             shapes: Vec::new(),
+            meshes: HashMap::new(),
         }
     }
 
@@ -119,14 +122,15 @@ impl Realtime {
         self.build_shapes(gl, self.param1, self.param2);
     }
 
-    /// Index of a primitive's tessellated Shape in `Realtime::shapes`
-    fn shape_index(primitive_type: &PrimitiveType) -> Option<usize> {
+    /// The Shape a primitive draws with. The four tessellated primitives come
+    /// from `shapes`, and meshes from the per-file cache
+    fn shape_for(&self, primitive_type: &PrimitiveType) -> Option<&Shape> {
         match primitive_type {
-            PrimitiveType::Cube => Some(0),
-            PrimitiveType::Cone => Some(1),
-            PrimitiveType::Cylinder => Some(2),
-            PrimitiveType::Sphere => Some(3),
-            PrimitiveType::Mesh(_) => None,
+            PrimitiveType::Cube => self.shapes.first(),
+            PrimitiveType::Cone => self.shapes.get(1),
+            PrimitiveType::Cylinder => self.shapes.get(2),
+            PrimitiveType::Sphere => self.shapes.get(3),
+            PrimitiveType::Mesh(path) => self.meshes.get(path),
         }
     }
 
@@ -144,6 +148,28 @@ impl Realtime {
 
     fn destroy_shapes(&mut self, gl: &glow::Context) {
         for shape in std::mem::take(&mut self.shapes) {
+            shape.destroy(gl);
+        }
+    }
+
+    // Uploads one Shape per distinct .obj file in the loaded scene. Meshes
+    // ignore the tessellation parameters, so they are built once per scene
+    fn build_meshes(&mut self, gl: &glow::Context) {
+        self.destroy_meshes(gl);
+        for render_shape in &self.render_data.shapes {
+            let PrimitiveType::Mesh(path) = &render_shape.primitive.primitive_type else {
+                continue;
+            };
+            if self.meshes.contains_key(path) {
+                continue;
+            }
+            self.meshes
+                .insert(path.clone(), Shape::new(gl, &Mesh::load(path).data));
+        }
+    }
+
+    fn destroy_meshes(&mut self, gl: &glow::Context) {
+        for (_, shape) in std::mem::take(&mut self.meshes) {
             shape.destroy(gl);
         }
     }
@@ -239,9 +265,7 @@ impl Realtime {
                 );
 
                 // Get the shape and draw it
-                if let Some(shape) = Self::shape_index(&render_shape.primitive.primitive_type)
-                    .and_then(|i| self.shapes.get(i))
-                {
+                if let Some(shape) = self.shape_for(&render_shape.primitive.primitive_type) {
                     shape.draw(gl);
                 }
             }
@@ -267,14 +291,16 @@ impl Realtime {
     // Called on program exit
     pub fn finish(&mut self, gl: &glow::Context) {
         self.destroy_shapes(gl);
+        self.destroy_meshes(gl);
     }
 
-    pub fn scene_changed(&mut self, scene_file_path: &str) {
+    pub fn scene_changed(&mut self, gl: &glow::Context, scene_file_path: &str) {
         let mut render_data = RenderData::default();
         if SceneParser::parse(scene_file_path, &mut render_data) {
             // Loading a scene resets the camera
             self.camera = Some(Camera::new(&render_data.camera_data));
             self.render_data = render_data;
+            self.build_meshes(gl);
         } else {
             eprintln!("Error loading scene: \"{}\".", scene_file_path);
         }
