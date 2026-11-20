@@ -57,6 +57,8 @@ https://github.com/BrownCSCI1230/projects_realtime_template/assets/45575415/710f
 
 ##### Your Output
 
+https://github.com/user-attachments/assets/75ddb2d8-0dad-426c-90b7-2be5154ababf
+
 <!---
 Paste your output on top of this comment!
 -->
@@ -70,6 +72,8 @@ _Instructions:_ Load `chess.json`. Take a look around!
 https://github.com/BrownCSCI1230/projects_realtime_template/assets/45575415/a14f4d32-88ee-4f5f-9843-74dd5c89b9dd
 
 ##### Your Output
+
+https://github.com/user-attachments/assets/9a1b98ec-b4f3-4031-8512-409464390e1c
 
 <!---
 Paste your output on top of this comment!
