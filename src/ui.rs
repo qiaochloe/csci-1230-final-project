@@ -1,4 +1,4 @@
-use crate::settings::Settings;
+use crate::settings::{Settings, ViewMode};
 
 // Action requested by the sidebar UI that needs resources
 pub enum UiAction {
@@ -84,6 +84,23 @@ impl MainWindow {
             settings.far_plane = self.far_value as f32;
             settings_changed = true;
         }
+
+        ui.heading("Post Processing");
+        let post = &mut settings.post;
+        egui::ComboBox::from_label("View")
+            .selected_text(format!("{:?}", post.view_mode))
+            .show_ui(ui, |ui| {
+                for mode in [ViewMode::Color, ViewMode::Depth, ViewMode::Normals] {
+                    settings_changed |= ui
+                        .selectable_value(&mut post.view_mode, mode, format!("{mode:?}"))
+                        .changed();
+                }
+            });
+        settings_changed |= ui.checkbox(&mut post.tonemap, "Tonemap").changed();
+        ui.label("Exposure:");
+        settings_changed |= ui
+            .add(egui::Slider::new(&mut post.exposure, 0.1..=8.0).logarithmic(true))
+            .changed();
 
         UiResult {
             actions,

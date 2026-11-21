@@ -1,5 +1,6 @@
 mod lights;
 mod movement;
+mod post;
 mod shape;
 mod targets;
 mod uniforms;
@@ -17,7 +18,7 @@ use crate::geometry::{
     Builder, cone::ConeBuilder, cube::CubeBuilder, cylinder::CylinderBuilder, mesh::Mesh,
     sphere::SphereBuilder,
 };
-use crate::settings::Settings;
+use crate::settings::{PostSettings, Settings};
 use crate::utils::{
     scenedata::PrimitiveType,
     sceneparser::{RenderData, SceneParser},
@@ -25,6 +26,7 @@ use crate::utils::{
 };
 
 use lights::LightUniforms;
+use post::PostPipeline;
 use shape::Shape;
 use targets::SceneTargets;
 use uniforms::UniformLocations;
@@ -55,6 +57,8 @@ pub struct Realtime {
     shapes: Vec<Shape>, // One per primitive type, ordered by `shape_for`
     meshes: HashMap<String, Shape>, // One per .obj file in the loaded scene
     targets: Option<SceneTargets>, // Offscreen color, normal, and depth
+    post: Option<PostPipeline>,
+    post_settings: PostSettings,
 }
 
 impl Realtime {
@@ -86,6 +90,8 @@ impl Realtime {
             shapes: Vec::new(),
             meshes: HashMap::new(),
             targets: None,
+            post: None,
+            post_settings: PostSettings::default(),
         }
     }
 
@@ -128,6 +134,7 @@ impl Realtime {
 
         // Sized properly on the first paint, once the viewport is known
         self.targets = Some(SceneTargets::new(gl, 1, 1));
+        self.post = Some(PostPipeline::new(gl));
     }
 
     /// The Shape a primitive draws with. The four tessellated primitives come
@@ -191,7 +198,7 @@ impl Realtime {
             NonZeroU32::new(gl.get_parameter_i32(glow::DRAW_FRAMEBUFFER_BINDING) as u32)
                 .map(glow::NativeFramebuffer)
         };
-        let [vx, vy, vw, vh] = viewport;
+        let [_, _, vw, vh] = viewport;
 
         // Set OpenGL settings
         unsafe {
@@ -300,26 +307,17 @@ impl Realtime {
             gl.use_program(None);
         }
 
-        // Copy the scene color into the output viewport
-        let targets = self.targets.as_ref().unwrap();
-        unsafe {
-            gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(targets.fbo));
-            gl.read_buffer(glow::COLOR_ATTACHMENT0);
-            gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, output_fbo);
-            gl.blit_framebuffer(
-                0,
-                0,
-                targets.width,
-                targets.height,
-                vx,
-                vy,
-                vx + vw,
-                vy + vh,
-                glow::COLOR_BUFFER_BIT,
-                glow::NEAREST,
+        // Post passes read the targets and draw into the output viewport
+        if let (Some(targets), Some(post)) = (&self.targets, &mut self.post) {
+            post.run(
+                gl,
+                targets,
+                output_fbo,
+                viewport,
+                &self.post_settings,
+                self.near_plane,
+                self.far_plane,
             );
-            gl.bind_framebuffer(glow::FRAMEBUFFER, output_fbo);
-            gl.viewport(vx, vy, vw, vh);
         }
     }
 
@@ -343,6 +341,9 @@ impl Realtime {
         if let Some(targets) = self.targets.take() {
             targets.destroy(gl);
         }
+        if let Some(post) = self.post.take() {
+            post.destroy(gl);
+        }
     }
 
     pub fn scene_changed(&mut self, gl: &glow::Context, scene_file_path: &str) {
@@ -360,6 +361,7 @@ impl Realtime {
     pub fn settings_changed(&mut self, gl: &glow::Context, settings: &Settings) {
         self.near_plane = settings.near_plane;
         self.far_plane = settings.far_plane;
+        self.post_settings = settings.post;
 
         // If the params changed, rebuild the shapes
         if settings.shape_parameter1 != self.param1 || settings.shape_parameter2 != self.param2 {

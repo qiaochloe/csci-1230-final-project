@@ -102,7 +102,7 @@ impl SceneTargets {
         }
     }
 
-    unsafe fn alloc(
+    pub(super) unsafe fn alloc(
         gl: &glow::Context,
         texture: NativeTexture,
         internal: u32,
