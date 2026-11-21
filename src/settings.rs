@@ -5,11 +5,17 @@ pub enum ViewMode {
     Color = 0,
     Depth = 1,
     Normals = 2,
+    Edges = 3,
 }
 
 /// Post-processing pass toggles and parameters
 #[derive(Clone, Copy)]
 pub struct PostSettings {
+    pub outline: bool,
+    pub outline_thickness: f32,
+    pub depth_threshold: f32,
+    pub normal_threshold: f32,
+    pub outline_darken: f32,
     pub tonemap: bool,
     pub exposure: f32,
     pub view_mode: ViewMode,
@@ -18,6 +24,11 @@ pub struct PostSettings {
 impl Default for PostSettings {
     fn default() -> Self {
         PostSettings {
+            outline: false,
+            outline_thickness: 1.0,
+            depth_threshold: 0.1,
+            normal_threshold: 0.5,
+            outline_darken: 0.35,
             tonemap: false,
             exposure: 1.0,
             view_mode: ViewMode::Color,

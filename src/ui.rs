@@ -90,12 +90,35 @@ impl MainWindow {
         egui::ComboBox::from_label("View")
             .selected_text(format!("{:?}", post.view_mode))
             .show_ui(ui, |ui| {
-                for mode in [ViewMode::Color, ViewMode::Depth, ViewMode::Normals] {
+                for mode in [
+                    ViewMode::Color,
+                    ViewMode::Depth,
+                    ViewMode::Normals,
+                    ViewMode::Edges,
+                ] {
                     settings_changed |= ui
                         .selectable_value(&mut post.view_mode, mode, format!("{mode:?}"))
                         .changed();
                 }
             });
+        settings_changed |= ui.checkbox(&mut post.outline, "Outlines").changed();
+        ui.label("Thickness:");
+        settings_changed |= ui
+            .add(egui::Slider::new(&mut post.outline_thickness, 0.5..=4.0))
+            .changed();
+        ui.label("Depth Threshold:");
+        settings_changed |= ui
+            .add(egui::Slider::new(&mut post.depth_threshold, 0.01..=1.0).logarithmic(true))
+            .changed();
+        ui.label("Normal Threshold:");
+        settings_changed |= ui
+            .add(egui::Slider::new(&mut post.normal_threshold, 0.05..=2.0).logarithmic(true))
+            .changed();
+        ui.label("Darken:");
+        settings_changed |= ui
+            .add(egui::Slider::new(&mut post.outline_darken, 0.0..=1.0))
+            .changed();
+
         settings_changed |= ui.checkbox(&mut post.tonemap, "Tonemap").changed();
         ui.label("Exposure:");
         settings_changed |= ui

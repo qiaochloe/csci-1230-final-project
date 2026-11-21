@@ -13,6 +13,7 @@ uniform float far;
 // 0 is the final color
 // 1 is linear depth
 // 2 is view-space normals
+// 3 is the outline edge mask, carried in alpha
 uniform int view_mode;
 
 // Distance from the camera, recovered from the nonlinear depth buffer value
@@ -31,6 +32,8 @@ void main() {
     } else if (view_mode == 2) {
         vec3 n = texture(scene_normal, uv).xyz;
         frag_color = vec4(d == 1.0 ? vec3(0.0) : n * 0.5 + 0.5, 1.0);
+    } else if (view_mode == 3) {
+        frag_color = vec4(vec3(texture(prev, uv).a), 1.0);
     } else {
         frag_color = vec4(clamp(texture(prev, uv).rgb, 0.0, 1.0), 1.0);
     }

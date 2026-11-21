@@ -70,6 +70,7 @@ pub struct PostPipeline {
     width: i32,
     height: i32,
 
+    outline: Pass,
     tonemap: Pass,
     composite: Pass,
 }
@@ -94,6 +95,7 @@ impl PostPipeline {
                 textures,
                 width: 0,
                 height: 0,
+                outline: Pass::new(gl, "resources/shaders/post/outline.frag"),
                 tonemap: Pass::new(gl, "resources/shaders/post/tonemap.frag"),
                 composite: Pass::new(gl, "resources/shaders/post/composite.frag"),
             };
@@ -180,6 +182,15 @@ impl PostPipeline {
             next = 1 - next;
         };
 
+        if settings.outline {
+            step(gl, &self.outline, &|p| {
+                p.set_f32(gl, "thickness", settings.outline_thickness);
+                p.set_f32(gl, "depth_threshold", settings.depth_threshold);
+                p.set_f32(gl, "normal_threshold", settings.normal_threshold);
+                p.set_f32(gl, "darken", settings.outline_darken);
+            });
+        }
+
         if settings.tonemap {
             step(gl, &self.tonemap, &|p| {
                 p.set_f32(gl, "exposure", settings.exposure)
@@ -215,6 +226,7 @@ impl PostPipeline {
     }
 
     pub fn destroy(&self, gl: &glow::Context) {
+        self.outline.destroy(gl);
         self.tonemap.destroy(gl);
         self.composite.destroy(gl);
         unsafe {
