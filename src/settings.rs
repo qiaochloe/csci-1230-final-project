@@ -18,7 +18,34 @@ pub struct PostSettings {
     pub outline_darken: f32,
     pub tonemap: bool,
     pub exposure: f32,
+    pub grade: bool,
+    pub lift: [f32; 3],
+    pub gamma: [f32; 3],
+    pub gain: [f32; 3],
+    pub saturation: f32,
+    pub contrast: f32,
     pub view_mode: ViewMode,
+}
+
+impl PostSettings {
+    /// Cool purple shadows and saturated color, aiming for the reference art
+    pub fn star_birbs_grade(&mut self) {
+        self.lift = [0.06, 0.0, 0.14];
+        self.gamma = [1.0, 0.95, 1.05];
+        self.gain = [1.05, 0.98, 1.08];
+        self.saturation = 1.35;
+        self.contrast = 1.1;
+    }
+
+    /// Back to no change
+    pub fn reset_grade(&mut self) {
+        let neutral = PostSettings::default();
+        self.lift = neutral.lift;
+        self.gamma = neutral.gamma;
+        self.gain = neutral.gain;
+        self.saturation = neutral.saturation;
+        self.contrast = neutral.contrast;
+    }
 }
 
 impl Default for PostSettings {
@@ -31,6 +58,12 @@ impl Default for PostSettings {
             outline_darken: 0.35,
             tonemap: false,
             exposure: 1.0,
+            grade: false,
+            lift: [0.0; 3],
+            gamma: [1.0; 3],
+            gain: [1.0; 3],
+            saturation: 1.0,
+            contrast: 1.0,
             view_mode: ViewMode::Color,
         }
     }

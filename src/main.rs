@@ -312,11 +312,14 @@ impl App {
         let mut sidebar_width = 0.0f32;
         let full_output = self.egui_ctx.clone().run(raw_input, |ctx| {
             let panel_response = egui::SidePanel::left("sidebar").show(ctx, |ui| {
-                let result = self.main_window.ui(ui, &mut self.settings);
-                actions.extend(result.actions);
-                if result.settings_changed {
-                    self.realtime.settings_changed(&gl, &self.settings);
-                }
+                // Scrolls when the sections do not fit in the window
+                egui::ScrollArea::vertical().show(ui, |ui| {
+                    let result = self.main_window.ui(ui, &mut self.settings);
+                    actions.extend(result.actions);
+                    if result.settings_changed {
+                        self.realtime.settings_changed(&gl, &self.settings);
+                    }
+                });
             });
             sidebar_width = panel_response.response.rect.width();
         });

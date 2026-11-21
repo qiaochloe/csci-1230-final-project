@@ -48,6 +48,13 @@ impl Pass {
         }
     }
 
+    fn set_vec3(&self, gl: &glow::Context, name: &str, value: [f32; 3]) {
+        unsafe {
+            let loc = gl.get_uniform_location(self.program, name);
+            gl.uniform_3_f32_slice(loc.as_ref(), &value);
+        }
+    }
+
     fn set_i32(&self, gl: &glow::Context, name: &str, value: i32) {
         unsafe {
             let loc = gl.get_uniform_location(self.program, name);
@@ -72,6 +79,7 @@ pub struct PostPipeline {
 
     outline: Pass,
     tonemap: Pass,
+    grade: Pass,
     composite: Pass,
 }
 
@@ -97,6 +105,7 @@ impl PostPipeline {
                 height: 0,
                 outline: Pass::new(gl, "resources/shaders/post/outline.frag"),
                 tonemap: Pass::new(gl, "resources/shaders/post/tonemap.frag"),
+                grade: Pass::new(gl, "resources/shaders/post/grade.frag"),
                 composite: Pass::new(gl, "resources/shaders/post/composite.frag"),
             };
             pipeline.resize(gl, 1, 1);
@@ -197,6 +206,17 @@ impl PostPipeline {
             });
         }
 
+        // Grading runs after tonemapping, on display values
+        if settings.grade {
+            step(gl, &self.grade, &|p| {
+                p.set_vec3(gl, "lift", settings.lift);
+                p.set_vec3(gl, "gamma", settings.gamma);
+                p.set_vec3(gl, "gain", settings.gain);
+                p.set_f32(gl, "saturation", settings.saturation);
+                p.set_f32(gl, "contrast", settings.contrast);
+            });
+        }
+
         // Composite into the output
         unsafe {
             let [x, y, vw, vh] = viewport;
@@ -228,6 +248,7 @@ impl PostPipeline {
     pub fn destroy(&self, gl: &glow::Context) {
         self.outline.destroy(gl);
         self.tonemap.destroy(gl);
+        self.grade.destroy(gl);
         self.composite.destroy(gl);
         unsafe {
             gl.delete_vertex_array(self.vao);
