@@ -3,9 +3,11 @@
 // World-space position and normal received from the vertex shader
 in vec3 world_pos;
 in vec3 world_norm;
+in vec3 view_norm;
 
-// Output fragment color
-out vec4 frag_color;
+// Output color and view-space normal
+layout(location = 0) out vec4 frag_color;
+layout(location = 1) out vec4 out_normal;
 
 // MAX_LIGHTS, and the light type constants
 #define MAX_LIGHTS 8
@@ -129,4 +131,5 @@ void main() {
     }
 
     frag_color = illum;
+    out_normal = vec4(normalize(view_norm), 1.0);
 }

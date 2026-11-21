@@ -1,9 +1,11 @@
 mod lights;
 mod movement;
 mod shape;
+mod targets;
 mod uniforms;
 
 use std::collections::HashMap;
+use std::num::NonZeroU32;
 use std::time::Instant;
 
 use glam::{Mat3, Vec2};
@@ -24,6 +26,7 @@ use crate::utils::{
 
 use lights::LightUniforms;
 use shape::Shape;
+use targets::SceneTargets;
 use uniforms::UniformLocations;
 
 pub struct Realtime {
@@ -51,6 +54,7 @@ pub struct Realtime {
     locations: UniformLocations,
     shapes: Vec<Shape>, // One per primitive type, ordered by `shape_for`
     meshes: HashMap<String, Shape>, // One per .obj file in the loaded scene
+    targets: Option<SceneTargets>, // Offscreen color, normal, and depth
 }
 
 impl Realtime {
@@ -81,6 +85,7 @@ impl Realtime {
             locations: UniformLocations::default(),
             shapes: Vec::new(),
             meshes: HashMap::new(),
+            targets: None,
         }
     }
 
@@ -120,6 +125,9 @@ impl Realtime {
         self.locations = unsafe { UniformLocations::load(gl, shader) };
         // Build shape data
         self.build_shapes(gl, self.param1, self.param2);
+
+        // Sized properly on the first paint, once the viewport is known
+        self.targets = Some(SceneTargets::new(gl, 1, 1));
     }
 
     /// The Shape a primitive draws with. The four tessellated primitives come
@@ -176,6 +184,16 @@ impl Realtime {
 
     // Called whenever the OpenGL context changes or by an update() request
     pub fn paint_gl(&mut self, gl: &glow::Context) {
+        // Where the final image goes
+        let mut viewport = [0i32; 4];
+        let output_fbo = unsafe {
+            gl.get_parameter_i32_slice(glow::VIEWPORT, &mut viewport);
+            NonZeroU32::new(gl.get_parameter_i32(glow::DRAW_FRAMEBUFFER_BINDING) as u32)
+                .map(glow::NativeFramebuffer)
+        };
+        let [vx, vy, vw, vh] = viewport;
+
+        // Set OpenGL settings
         unsafe {
             gl.enable(glow::DEPTH_TEST);
             gl.enable(glow::CULL_FACE);
@@ -187,7 +205,15 @@ impl Realtime {
         }
 
         // Nothing to draw until a scene file has been loaded
+        // And targets has been written
         let Some(camera) = &self.camera else { return };
+        let Some(targets) = &mut self.targets else {
+            return;
+        };
+
+        // Scene pass draws into the offscreen targets
+        targets.resize(gl, vw, vh);
+        targets.bind_and_clear(gl);
 
         unsafe {
             // Use the shader program
@@ -273,6 +299,28 @@ impl Realtime {
             // Unbind program
             gl.use_program(None);
         }
+
+        // Copy the scene color into the output viewport
+        let targets = self.targets.as_ref().unwrap();
+        unsafe {
+            gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(targets.fbo));
+            gl.read_buffer(glow::COLOR_ATTACHMENT0);
+            gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, output_fbo);
+            gl.blit_framebuffer(
+                0,
+                0,
+                targets.width,
+                targets.height,
+                vx,
+                vy,
+                vx + vw,
+                vy + vh,
+                glow::COLOR_BUFFER_BIT,
+                glow::NEAREST,
+            );
+            gl.bind_framebuffer(glow::FRAMEBUFFER, output_fbo);
+            gl.viewport(vx, vy, vw, vh);
+        }
     }
 
     // Called when window size changes
@@ -292,6 +340,9 @@ impl Realtime {
     pub fn finish(&mut self, gl: &glow::Context) {
         self.destroy_shapes(gl);
         self.destroy_meshes(gl);
+        if let Some(targets) = self.targets.take() {
+            targets.destroy(gl);
+        }
     }
 
     pub fn scene_changed(&mut self, gl: &glow::Context, scene_file_path: &str) {
