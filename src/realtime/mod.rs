@@ -306,12 +306,6 @@ impl Realtime {
         }
     }
 
-    /// The live camera, with keyboard and mouse movement already applied. `None`
-    /// until a scene file provides camera data
-    pub fn camera(&self) -> Option<&Camera> {
-        self.camera.as_ref()
-    }
-
     pub fn settings_changed(&mut self, gl: &glow::Context, settings: &Settings) {
         self.near_plane = settings.near_plane;
         self.far_plane = settings.far_plane;

@@ -9,8 +9,6 @@ pub struct Camera {
     look: Vec3,
     up: Vec3,
     height_angle: f32,
-    aperture: f32,
-    focal_length: f32,
 }
 
 impl Camera {
@@ -21,8 +19,6 @@ impl Camera {
             look: data.look.truncate().normalize(),
             up: data.up.truncate().normalize(),
             height_angle: data.height_angle,
-            aperture: data.aperture,
-            focal_length: data.focal_length,
         }
     }
 
@@ -80,14 +76,6 @@ impl Camera {
     /// The vertical field of view, in radians
     pub fn height_angle(&self) -> f32 {
         self.height_angle
-    }
-
-    pub fn aperture(&self) -> f32 {
-        self.aperture
-    }
-
-    pub fn focal_length(&self) -> f32 {
-        self.focal_length
     }
 
     /// The camera's right-hand direction, matching the `u` axis that

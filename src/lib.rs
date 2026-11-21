@@ -1,7 +1,5 @@
 pub mod camera;
 pub mod geometry;
-#[cfg(feature = "raytracer")]
-pub mod raytrace;
 pub mod realtime;
 pub mod settings;
 pub mod ui;
