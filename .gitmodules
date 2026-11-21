@@ -1,0 +1,6 @@
+[submodule "scenefiles"]
+	path = scenefiles
+	url = https://github.com/BrownCSCI1230/scenefiles.git
+[submodule "vendor/ray"]
+	path = vendor/ray
+	url = git@github.com:BrownCSCI1230/proj2-qiaochloe.git
