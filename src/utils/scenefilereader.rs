@@ -842,6 +842,7 @@ impl ScenefileReader {
             "ambient",
             "diffuse",
             "specular",
+            "emissive",
             "reflective",
             "transparent",
             "shininess",
@@ -965,6 +966,24 @@ impl ScenefileReader {
                     return false;
                 };
                 primitive.material.c_specular[i] = v as f32;
+            }
+        }
+
+        if let Some(emissive) = prim.get("emissive") {
+            let Some(emissive_array) = emissive.as_array() else {
+                println!("primitive emissive must be of type array");
+                return false;
+            };
+            if emissive_array.len() != 3 {
+                println!("primitive emissive array must be of size 3");
+                return false;
+            }
+            for i in 0..3 {
+                let Some(v) = emissive_array[i].as_f64() else {
+                    println!("primitive emissive must contain floating-point values");
+                    return false;
+                };
+                primitive.material.c_emissive[i] = v as f32;
             }
         }
 

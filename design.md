@@ -27,7 +27,7 @@ Reference images are in `reference/`. This table maps what we see in them to how
 | Lumpy asteroid | Faceted rock with deep round craters | Displaced icosphere | Proj7 | Chloe |
 | Dense props | Domes, rings, tanks, pipes covering the surface | Procedural meshes, placement, instanced rendering | Proj7 | Chloe |
 | Toon shading | 2 or 3 flat bands with crisp edges | Quantize N dot L | Proj7 | Jason |
-| Bloom on emissives | Cyan and green rings and windows glow | HDR target plus an emissive attribute | Proj7 | Jason |
+| Bloom on emissives | Cyan and green rings and windows glow | HDR target plus an emissive attribute | HDR rendering, screen space bloom | Chloe |
 | Colored shadows | Shadows are purple or blue, never black | Shadow band picks a cool hue instead of darkening | Proj7 | Jason |
 | Rim light | Thin bright edge on the lit side of props | Fresnel term in a neon accent color | Proj7 | Jason |
 | Contact darkening | Crevices and prop bases are darker | Darken vertex colors near prop bases and in craters during generation | Proj7 | Jason |
@@ -42,8 +42,10 @@ Reference images are in `reference/`. This table maps what we see in them to how
 | Post-processing pipeline | 2 |
 | Stylized filters, Sobel outlines on depth and normals | 2 |
 | Color grading | 2 |
+| HDR rendering | 3 |
+| Screen space bloom | 2 |
 
-Total 7 stars.
+Total 12 stars.
 
 ### Jason
 
@@ -60,8 +62,6 @@ Total 6 stars.
 
 | Feature | Stars | Owner |
 | --- | --- | --- |
-| HDR rendering | 3 | Jason |
-| Screen space bloom | 2 | Jason |
 | Instanced rendering | 1 | Chloe |
 | Procedural asteroid, props, and placement | N/A | Chloe |
 | Toon shading | N/A | Jason |
@@ -98,9 +98,9 @@ Demo video is due 12/9 at 9pm. Presentation is 12/10. No late days.
 
 | Week | Chloe | Jason |
 | --- | --- | --- |
-| Now to proj6 due | Depth buffer, post pipeline, outlines, color grading | Shadow map, particles |
-| 11/30 | Merge repos, asteroid mesh, one instanced prop | Merge repos, HDR, toon shading |
-| 12/3 | Craters, prop meshes, placement | Bloom, orbit camera |
+| Now to proj6 due | Depth buffer, post pipeline, outlines, color grading, HDR, bloom | Shadow map, particles |
+| 11/30 | Merge repos, asteroid mesh, one instanced prop | Merge repos, toon shading |
+| 12/3 | Craters, prop meshes, placement | Orbit camera |
 | 12/6 | Placement polish, UI | Rocket trails and dust, first-person camera, art pass |
 | 12/8 | Demo seeds, video | Bug fixes, writeup |
 

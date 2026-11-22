@@ -24,6 +24,7 @@ uniform float ks;
 uniform vec4 c_ambient;
 uniform vec4 c_diffuse;
 uniform vec4 c_specular;
+uniform vec4 c_emissive;
 uniform float shininess;
 
 // Lights in the scene, one slot per array per light
@@ -129,6 +130,9 @@ void main() {
     for (int i = 0; i < num_lights; i++) {
         illum += phong(i, world_pos, normal, view_dir);
     }
+
+    // Emissive surfaces glow regardless of lighting
+    illum += vec4(c_emissive.rgb, 0.0);
 
     frag_color = illum;
     out_normal = vec4(normalize(view_norm), 1.0);

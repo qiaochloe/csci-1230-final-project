@@ -98,6 +98,7 @@ impl MainWindow {
                     ViewMode::Depth,
                     ViewMode::Normals,
                     ViewMode::Edges,
+                    ViewMode::Bloom,
                 ] {
                     settings_changed |= ui
                         .selectable_value(&mut post.view_mode, mode, format!("{mode:?}"))
@@ -122,6 +123,26 @@ impl MainWindow {
             ui.label("Darken:");
             settings_changed |= ui
                 .add(egui::Slider::new(&mut post.outline_darken, 0.0..=1.0))
+                .changed();
+        });
+
+        section(ui, "Bloom", false, |ui| {
+            settings_changed |= ui.checkbox(&mut post.bloom, "Enabled").changed();
+            ui.label("Threshold:");
+            settings_changed |= ui
+                .add(egui::Slider::new(&mut post.bloom_threshold, 0.1..=8.0).logarithmic(true))
+                .changed();
+            ui.label("Knee:");
+            settings_changed |= ui
+                .add(egui::Slider::new(&mut post.bloom_knee, 0.0..=1.0))
+                .changed();
+            ui.label("Intensity:");
+            settings_changed |= ui
+                .add(egui::Slider::new(&mut post.bloom_intensity, 0.0..=2.0))
+                .changed();
+            ui.label("Radius:");
+            settings_changed |= ui
+                .add(egui::Slider::new(&mut post.bloom_radius, 0.5..=3.0))
                 .changed();
         });
 

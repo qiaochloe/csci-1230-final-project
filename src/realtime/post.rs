@@ -1,7 +1,8 @@
 use glow::{HasContext, NativeFramebuffer, NativeTexture, Program, VertexArray};
 
+use super::bloom::Bloom;
 use super::targets::SceneTargets;
-use crate::settings::PostSettings;
+use crate::settings::{PostSettings, ViewMode};
 use crate::utils::shaderloader::ShaderLoader;
 
 const FULLSCREEN_VERT: &str = "resources/shaders/post/fullscreen.vert";
@@ -10,22 +11,23 @@ const FULLSCREEN_VERT: &str = "resources/shaders/post/fullscreen.vert";
 const UNIT_COLOR: u32 = 0;
 const UNIT_NORMAL: u32 = 1;
 const UNIT_DEPTH: u32 = 2;
-const UNIT_PREV: u32 = 3;
+pub(super) const UNIT_PREV: u32 = 3;
+const UNIT_BLOOM: u32 = 4;
 
 /// One fullscreen shader in the chain
-struct Pass {
+pub(super) struct Pass {
     program: Program,
 }
 
 impl Pass {
-    fn new(gl: &glow::Context, frag_path: &str) -> Self {
+    pub(super) fn new(gl: &glow::Context, frag_path: &str) -> Self {
         let program = ShaderLoader::create_shader_program(gl, FULLSCREEN_VERT, frag_path)
             .unwrap_or_else(|e| panic!("failed to build {frag_path}: {e}"));
         Pass { program }
     }
 
     /// Binds the program and the inputs shared by every pass
-    fn begin(&self, gl: &glow::Context, width: i32, height: i32, near: f32, far: f32) {
+    pub(super) fn begin(&self, gl: &glow::Context, width: i32, height: i32, near: f32, far: f32) {
         unsafe {
             gl.use_program(Some(self.program));
             self.set_i32(gl, "scene_color", UNIT_COLOR as i32);
@@ -41,10 +43,17 @@ impl Pass {
 
     // Uniforms are looked up by name each frame. There are only a handful per
     // pass, so caching is not worth the bookkeeping
-    fn set_f32(&self, gl: &glow::Context, name: &str, value: f32) {
+    pub(super) fn set_f32(&self, gl: &glow::Context, name: &str, value: f32) {
         unsafe {
             let loc = gl.get_uniform_location(self.program, name);
             gl.uniform_1_f32(loc.as_ref(), value);
+        }
+    }
+
+    pub(super) fn set_vec2(&self, gl: &glow::Context, name: &str, value: [f32; 2]) {
+        unsafe {
+            let loc = gl.get_uniform_location(self.program, name);
+            gl.uniform_2_f32_slice(loc.as_ref(), &value);
         }
     }
 
@@ -55,14 +64,14 @@ impl Pass {
         }
     }
 
-    fn set_i32(&self, gl: &glow::Context, name: &str, value: i32) {
+    pub(super) fn set_i32(&self, gl: &glow::Context, name: &str, value: i32) {
         unsafe {
             let loc = gl.get_uniform_location(self.program, name);
             gl.uniform_1_i32(loc.as_ref(), value);
         }
     }
 
-    fn destroy(&self, gl: &glow::Context) {
+    pub(super) fn destroy(&self, gl: &glow::Context) {
         unsafe { gl.delete_program(self.program) };
     }
 }
@@ -78,6 +87,8 @@ pub struct PostPipeline {
     height: i32,
 
     outline: Pass,
+    bloom: Bloom,
+    bloom_combine: Pass,
     tonemap: Pass,
     grade: Pass,
     composite: Pass,
@@ -104,6 +115,8 @@ impl PostPipeline {
                 width: 0,
                 height: 0,
                 outline: Pass::new(gl, "resources/shaders/post/outline.frag"),
+                bloom: Bloom::new(gl),
+                bloom_combine: Pass::new(gl, "resources/shaders/post/bloom_combine.frag"),
                 tonemap: Pass::new(gl, "resources/shaders/post/tonemap.frag"),
                 grade: Pass::new(gl, "resources/shaders/post/grade.frag"),
                 composite: Pass::new(gl, "resources/shaders/post/composite.frag"),
@@ -164,6 +177,7 @@ impl PostPipeline {
         far: f32,
     ) {
         self.resize(gl, targets.width, targets.height);
+        self.bloom.resize(gl, targets.width, targets.height);
         let (w, h) = (targets.width, targets.height);
 
         unsafe {
@@ -175,6 +189,17 @@ impl PostPipeline {
             Self::bind_texture(gl, UNIT_NORMAL, targets.normal);
             Self::bind_texture(gl, UNIT_DEPTH, targets.depth);
         }
+
+        // Bloom reads the raw scene so outlines do not dim the glow
+        let show_bloom = settings.view_mode == ViewMode::Bloom;
+        let bloom = if settings.bloom || show_bloom {
+            self.bloom.run(gl, targets.color, settings, near, far)
+        } else {
+            None
+        };
+        // Composite declares the bloom sampler even when bloom is off. We'll
+        // get a warning if its unit is empty, so bind the scene color as a stand-in
+        unsafe { Self::bind_texture(gl, UNIT_BLOOM, bloom.unwrap_or(targets.color)) };
 
         let mut input = targets.color;
         let mut next = 0;
@@ -197,6 +222,14 @@ impl PostPipeline {
                 p.set_f32(gl, "depth_threshold", settings.depth_threshold);
                 p.set_f32(gl, "normal_threshold", settings.normal_threshold);
                 p.set_f32(gl, "darken", settings.outline_darken);
+            });
+        }
+
+        // Added before tonemapping, while values can still exceed 1
+        if settings.bloom && bloom.is_some() {
+            step(gl, &self.bloom_combine, &|p| {
+                p.set_i32(gl, "bloom", UNIT_BLOOM as i32);
+                p.set_f32(gl, "intensity", settings.bloom_intensity);
             });
         }
 
@@ -226,11 +259,12 @@ impl PostPipeline {
             self.composite.begin(gl, w, h, near, far);
             self.composite
                 .set_i32(gl, "view_mode", settings.view_mode as i32);
+            self.composite.set_i32(gl, "bloom", UNIT_BLOOM as i32);
             gl.draw_arrays(glow::TRIANGLES, 0, 3);
 
             gl.bind_vertex_array(None);
             gl.use_program(None);
-            for unit in [UNIT_COLOR, UNIT_NORMAL, UNIT_DEPTH, UNIT_PREV] {
+            for unit in [UNIT_COLOR, UNIT_NORMAL, UNIT_DEPTH, UNIT_PREV, UNIT_BLOOM] {
                 gl.active_texture(glow::TEXTURE0 + unit);
                 gl.bind_texture(glow::TEXTURE_2D, None);
             }
@@ -247,6 +281,8 @@ impl PostPipeline {
 
     pub fn destroy(&self, gl: &glow::Context) {
         self.outline.destroy(gl);
+        self.bloom.destroy(gl);
+        self.bloom_combine.destroy(gl);
         self.tonemap.destroy(gl);
         self.grade.destroy(gl);
         self.composite.destroy(gl);

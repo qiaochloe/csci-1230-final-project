@@ -115,7 +115,7 @@ pub struct SceneMaterial {
     pub texture_map: Option<SceneFileMap>, // Used for texture mapping
     pub blend: f32,                        // Used for texture mapping
 
-    pub c_emissive: SceneColor,         // Not used
+    pub c_emissive: SceneColor,         // Added on top of lighting, may exceed 1
     pub bump_map: Option<SceneFileMap>, // Not used
 }
 

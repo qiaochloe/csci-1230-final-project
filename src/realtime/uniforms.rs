@@ -22,6 +22,7 @@ pub(super) struct UniformLocations {
     pub(super) c_ambient: Option<UniformLocation>,
     pub(super) c_diffuse: Option<UniformLocation>,
     pub(super) c_specular: Option<UniformLocation>,
+    pub(super) c_emissive: Option<UniformLocation>,
 }
 
 impl UniformLocations {
@@ -50,6 +51,7 @@ impl UniformLocations {
                 c_ambient: gl.get_uniform_location(shader, "c_ambient"),
                 c_diffuse: gl.get_uniform_location(shader, "c_diffuse"),
                 c_specular: gl.get_uniform_location(shader, "c_specular"),
+                c_emissive: gl.get_uniform_location(shader, "c_emissive"),
             }
         }
     }

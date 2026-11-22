@@ -6,6 +6,7 @@ pub enum ViewMode {
     Depth = 1,
     Normals = 2,
     Edges = 3,
+    Bloom = 4,
 }
 
 /// Post-processing pass toggles and parameters
@@ -16,6 +17,11 @@ pub struct PostSettings {
     pub depth_threshold: f32,
     pub normal_threshold: f32,
     pub outline_darken: f32,
+    pub bloom: bool,
+    pub bloom_threshold: f32,
+    pub bloom_knee: f32,
+    pub bloom_intensity: f32,
+    pub bloom_radius: f32,
     pub tonemap: bool,
     pub exposure: f32,
     pub grade: bool,
@@ -56,6 +62,11 @@ impl Default for PostSettings {
             depth_threshold: 0.1,
             normal_threshold: 0.5,
             outline_darken: 0.35,
+            bloom: false,
+            bloom_threshold: 1.0,
+            bloom_knee: 0.5,
+            bloom_intensity: 0.3,
+            bloom_radius: 1.0,
             tonemap: false,
             exposure: 1.0,
             grade: false,

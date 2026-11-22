@@ -1,3 +1,4 @@
+mod bloom;
 mod lights;
 mod movement;
 mod post;
@@ -295,6 +296,10 @@ impl Realtime {
                 gl.uniform_4_f32_slice(
                     self.locations.c_specular.as_ref(),
                     &material.c_specular.to_array(),
+                );
+                gl.uniform_4_f32_slice(
+                    self.locations.c_emissive.as_ref(),
+                    &material.c_emissive.to_array(),
                 );
 
                 // Get the shape and draw it
