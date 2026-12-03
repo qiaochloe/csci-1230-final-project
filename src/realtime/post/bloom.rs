@@ -1,90 +1,45 @@
 use glow::{HasContext, NativeFramebuffer, NativeTexture};
 
-use super::PingPong;
 use super::pass::{Pass, alloc_texture};
+use super::settings::BloomSettings;
 
-const MAX_LEVELS: usize = 6;
+/// Each round blurs once horizontally and once vertically
+const BLUR_ROUNDS: usize = 5;
 
-/// Glow around pixels brighter than the threshold
-#[derive(Clone, Copy)]
-pub struct BloomSettings {
-    pub enabled: bool,
-    pub threshold: f32,
-    pub knee: f32,
-    pub intensity: f32,
-    pub radius: f32,
-}
-
-impl Default for BloomSettings {
-    fn default() -> Self {
-        BloomSettings {
-            enabled: false,
-            threshold: 1.0,
-            knee: 0.5,
-            intensity: 0.3,
-            radius: 1.0,
-        }
-    }
-}
-
-/// One step of the blur chain, half the size of the one before
-struct Level {
-    fbo: NativeFramebuffer,
-    texture: NativeTexture,
-    width: i32,
-    height: i32,
-}
-
-/// Blurs the bright parts of the scene by shrinking them down a chain of
-/// smaller textures, then growing them back up and adding each step together
+/// Blurs the bright parts of the scene at half resolution.
+/// Two textures take turns being read and written, so each
+/// blur step reads the result of the step before it
 pub(super) struct Bloom {
-    down: Pass,
-    up: Pass,
-    combine: Pass,
-    levels: Vec<Level>,
-    width: i32,
+    blur: Pass,
+    fbos: [NativeFramebuffer; 2],
+    textures: [NativeTexture; 2],
+    width: i32, // Half of the scene size
     height: i32,
 }
 
 impl Bloom {
     pub(super) fn new(gl: &glow::Context) -> Self {
-        Bloom {
-            down: Pass::new(gl, "bloom_down"),
-            up: Pass::new(gl, "bloom_up"),
-            combine: Pass::new(gl, "bloom_combine"),
-            levels: Vec::new(),
-            width: 0,
-            height: 0,
-        }
-    }
+        unsafe {
+            let fbos = [
+                gl.create_framebuffer().expect("failed to create FBO"),
+                gl.create_framebuffer().expect("failed to create FBO"),
+            ];
+            let textures = [
+                gl.create_texture().expect("failed to create texture"),
+                gl.create_texture().expect("failed to create texture"),
+            ];
+            let mut bloom = Bloom {
+                blur: Pass::new(gl, "bloom"),
+                fbos,
+                textures,
+                width: 0,
+                height: 0,
+            };
+            // Storage must exist before attaching. The real size comes on the first frame
+            bloom.resize(gl, 2, 2);
 
-    /// Rebuilds the chain for a new scene size
-    pub(super) fn resize(&mut self, gl: &glow::Context, width: i32, height: i32) {
-        if width == self.width && height == self.height {
-            return;
-        }
-        self.width = width;
-        self.height = height;
-        self.destroy_levels(gl);
-
-        let (mut w, mut h) = (width / 2, height / 2);
-        while self.levels.len() < MAX_LEVELS && w >= 2 && h >= 2 {
-            unsafe {
-                let fbo = gl.create_framebuffer().expect("failed to create FBO");
-                let texture = gl.create_texture().expect("failed to create texture");
-                // Smooth sampling between texels is what makes the blur cheap
-                alloc_texture(
-                    gl,
-                    texture,
-                    glow::RGBA16F,
-                    glow::RGBA,
-                    glow::FLOAT,
-                    w,
-                    h,
-                    glow::LINEAR,
-                );
-
-                gl.bind_framebuffer(glow::FRAMEBUFFER, Some(fbo));
+            for (fbo, texture) in fbos.iter().zip(textures) {
+                gl.bind_framebuffer(glow::FRAMEBUFFER, Some(*fbo));
                 gl.framebuffer_texture_2d(
                     glow::FRAMEBUFFER,
                     glow::COLOR_ATTACHMENT0,
@@ -95,103 +50,84 @@ impl Bloom {
                 if gl.check_framebuffer_status(glow::FRAMEBUFFER) != glow::FRAMEBUFFER_COMPLETE {
                     eprintln!("Error: bloom framebuffer is not complete");
                 }
-
-                self.levels.push(Level {
-                    fbo,
-                    texture,
-                    width: w,
-                    height: h,
-                });
             }
-            w /= 2;
-            h /= 2;
-        }
-
-        unsafe {
-            gl.bind_texture(glow::TEXTURE_2D, None);
             gl.bind_framebuffer(glow::FRAMEBUFFER, None);
+            bloom
         }
     }
 
-    /// Blurs the bright parts of `source` and returns the largest level,
-    /// which holds the glow. Expects the fullscreen VAO to be bound already
-    pub(super) fn blur(
-        &self,
-        gl: &glow::Context,
-        source: NativeTexture,
-        settings: &BloomSettings,
-    ) -> Option<NativeTexture> {
-        let first = self.levels.first()?;
-
-        // Shrink, keeping only the bright parts on the first step
-        let mut src = (source, self.width, self.height);
-        for (i, level) in self.levels.iter().enumerate() {
-            Self::draw(gl, &self.down, level, src, |p| {
-                p.set_i32(gl, "prefilter", (i == 0) as i32);
-                p.set_f32(gl, "threshold", settings.threshold);
-                p.set_f32(gl, "knee", settings.knee);
-            });
-            src = (level.texture, level.width, level.height);
+    /// Reallocates both textures at half of the scene size
+    pub(super) fn resize(&mut self, gl: &glow::Context, scene_width: i32, scene_height: i32) {
+        let width = (scene_width / 2).max(1);
+        let height = (scene_height / 2).max(1);
+        if width == self.width && height == self.height {
+            return;
         }
-
-        // Grow back up, adding each smaller level onto the next larger one
+        self.width = width;
+        self.height = height;
         unsafe {
-            gl.enable(glow::BLEND);
-            gl.blend_func(glow::ONE, glow::ONE);
+            for texture in self.textures {
+                // Linear filtering smooths the glow when it is stretched
+                // back up to full size in the final pass
+                alloc_texture(
+                    gl,
+                    texture,
+                    glow::RGBA16F,
+                    glow::RGBA,
+                    glow::FLOAT,
+                    width,
+                    height,
+                    glow::LINEAR,
+                );
+            }
+            gl.bind_texture(glow::TEXTURE_2D, None);
         }
-        for pair in self.levels.windows(2).rev() {
-            let (large, small) = (&pair[0], &pair[1]);
-            let src = (small.texture, small.width, small.height);
-            Self::draw(gl, &self.up, large, src, |p| {
-                p.set_f32(gl, "radius", settings.radius);
-            });
-        }
-        unsafe { gl.disable(glow::BLEND) };
-
-        Some(first.texture)
     }
 
-    /// Adds the glow from `blur` onto the chain. Expects it bound to the bloom unit
-    pub(super) fn combine(
+    /// Blurs the bright parts of `scene` and returns the texture holding the
+    /// glow. Expects the fullscreen VAO to be bound already
+    pub(super) fn run(
         &self,
         gl: &glow::Context,
-        chain: &mut PingPong,
+        scene: NativeTexture,
         settings: &BloomSettings,
-    ) {
-        chain.step(gl, &self.combine, |p| {
-            p.set_f32(gl, "intensity", settings.intensity);
-        });
+    ) -> NativeTexture {
+        let viewport = [0, 0, self.width, self.height];
+        let texel = [1.0 / self.width as f32, 1.0 / self.height as f32];
+
+        let mut source = scene;
+        for step in 0..BLUR_ROUNDS * 2 {
+            // Even steps blur horizontally into texture 0, odd steps blur
+            // vertically into texture 1
+            let target = step % 2;
+            let direction = if target == 0 {
+                [texel[0], 0.0]
+            } else {
+                [0.0, texel[1]]
+            };
+
+            self.blur
+                .draw(gl, Some(self.fbos[target]), viewport, source, |p| {
+                    p.set_vec2(gl, "direction", direction);
+                    // Only the first step reads the scene, so only it
+                    // throws away the parts that are not bright
+                    p.set_i32(gl, "keep_bright", (step == 0) as i32);
+                    p.set_f32(gl, "threshold", settings.threshold);
+                });
+            source = self.textures[target];
+        }
+        source
     }
 
-    /// Draws `pass` into `target`, reading from `src`
-    fn draw(
-        gl: &glow::Context,
-        pass: &Pass,
-        target: &Level,
-        src: (NativeTexture, i32, i32),
-        set: impl FnOnce(&Pass),
-    ) {
-        let (texture, sw, sh) = src;
-        let viewport = [0, 0, target.width, target.height];
-        pass.draw(gl, Some(target.fbo), viewport, texture, |p| {
-            p.set_vec2(gl, "src_texel", [1.0 / sw as f32, 1.0 / sh as f32]);
-            set(p);
-        });
-    }
-
-    fn destroy_levels(&mut self, gl: &glow::Context) {
-        for level in self.levels.drain(..) {
-            unsafe {
-                gl.delete_framebuffer(level.fbo);
-                gl.delete_texture(level.texture);
+    pub(super) fn destroy(&self, gl: &glow::Context) {
+        self.blur.destroy(gl);
+        unsafe {
+            for fbo in self.fbos {
+                gl.delete_framebuffer(fbo);
+            }
+            for texture in self.textures {
+                gl.delete_texture(texture);
             }
         }
-    }
-
-    pub(super) fn destroy(&mut self, gl: &glow::Context) {
-        self.down.destroy(gl);
-        self.up.destroy(gl);
-        self.combine.destroy(gl);
-        self.destroy_levels(gl);
     }
 }

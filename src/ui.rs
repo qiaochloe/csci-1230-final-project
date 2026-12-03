@@ -138,17 +138,9 @@ impl MainWindow {
             settings_changed |= ui
                 .add(egui::Slider::new(&mut post.bloom.threshold, 0.1..=8.0).logarithmic(true))
                 .changed();
-            ui.label("Knee:");
-            settings_changed |= ui
-                .add(egui::Slider::new(&mut post.bloom.knee, 0.0..=1.0))
-                .changed();
             ui.label("Intensity:");
             settings_changed |= ui
                 .add(egui::Slider::new(&mut post.bloom.intensity, 0.0..=2.0))
-                .changed();
-            ui.label("Radius:");
-            settings_changed |= ui
-                .add(egui::Slider::new(&mut post.bloom.radius, 0.5..=3.0))
                 .changed();
         });
 

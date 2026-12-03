@@ -5,7 +5,7 @@ use crate::utils::shaderloader::ShaderLoader;
 const FULLSCREEN_VERT: &str = "resources/shaders/post/fullscreen.vert";
 
 // Texture units are fixed, so each pass sets its samplers once
-pub(super) const UNIT_PREV: u32 = 0; // Output of the previous pass
+pub(super) const UNIT_SOURCE: u32 = 0; // Input image of the pass
 pub(super) const UNIT_NORMAL: u32 = 1;
 pub(super) const UNIT_DEPTH: u32 = 2;
 pub(super) const UNIT_BLOOM: u32 = 3;
@@ -24,7 +24,7 @@ impl Pass {
         let pass = Pass { program };
 
         unsafe { gl.use_program(Some(program)) };
-        pass.set_i32(gl, "prev", UNIT_PREV as i32);
+        pass.set_i32(gl, "source", UNIT_SOURCE as i32);
         pass.set_i32(gl, "scene_normal", UNIT_NORMAL as i32);
         pass.set_i32(gl, "scene_depth", UNIT_DEPTH as i32);
         pass.set_i32(gl, "bloom", UNIT_BLOOM as i32);
@@ -33,7 +33,7 @@ impl Pass {
         pass
     }
 
-    /// Draws into `target` at `viewport` with `input` as `prev`.
+    /// Draws into `target` at `viewport` with `input` as `source`.
     /// `set` fills in the uniforms specific to this pass
     pub(super) fn draw(
         &self,
@@ -47,7 +47,7 @@ impl Pass {
         unsafe {
             gl.bind_framebuffer(glow::FRAMEBUFFER, target);
             gl.viewport(x, y, w, h);
-            bind_texture(gl, UNIT_PREV, Some(input));
+            bind_texture(gl, UNIT_SOURCE, Some(input));
             gl.use_program(Some(self.program));
         }
         set(self);

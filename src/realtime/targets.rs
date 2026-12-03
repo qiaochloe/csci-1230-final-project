@@ -81,7 +81,7 @@ impl SceneTargets {
                 glow::FLOAT,
                 width,
                 height,
-                glow::NEAREST,
+                glow::LINEAR,
             );
             alloc_texture(
                 gl,
