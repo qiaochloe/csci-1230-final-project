@@ -29,6 +29,6 @@ void main() {
     float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
     c = mix(vec3(luma), c, saturation);
 
-    // Alpha passes through untouched
+    // Alpha carries the outline mask, so it passes through
     frag_color = vec4(c, color.a);
 }

@@ -170,7 +170,7 @@ impl PostPipeline {
             bind_texture(gl, UNIT_DEPTH, Some(targets.depth));
         }
 
-        // Bloom blurs the raw scene so outlines do not dim the glow
+        // Bloom blurs the raw scene color
         let glow_texture = if settings.bloom.enabled || settings.view_mode == ViewMode::Bloom {
             self.bloom.blur(gl, targets.color, &settings.bloom)
         } else {
@@ -182,11 +182,6 @@ impl PostPipeline {
 
         self.chain.start(targets.color);
 
-        if settings.outline.enabled {
-            self.outline
-                .run(gl, &mut self.chain, &settings.outline, near, far);
-        }
-
         // Added before tonemapping, while values can still exceed 1
         if settings.bloom.enabled && glow_texture.is_some() {
             self.bloom.combine(gl, &mut self.chain, &settings.bloom);
@@ -194,6 +189,18 @@ impl PostPipeline {
 
         if settings.tonemap.enabled {
             self.tonemap.run(gl, &mut self.chain, &settings.tonemap);
+        }
+
+        // Separate from tonemapping so grading always sees display values
+        if settings.tonemap.gamma {
+            self.tonemap.gamma(gl, &mut self.chain);
+        }
+
+        // After tonemapping, so darken is the same on bright and dim surfaces.
+        // Edges view needs the mask even when outlines are off
+        if settings.outline.enabled || settings.view_mode == ViewMode::Edges {
+            self.outline
+                .run(gl, &mut self.chain, &settings.outline, near, far);
         }
 
         // Grading runs after tonemapping, on display values

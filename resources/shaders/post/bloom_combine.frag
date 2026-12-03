@@ -12,6 +12,5 @@ uniform float intensity;
 
 void main() {
     vec4 color = texture(prev, uv);
-    // Alpha carries the outline mask, so it passes through
-    frag_color = vec4(color.rgb + intensity * texture(bloom, uv).rgb, color.a);
+    frag_color = vec4(color.rgb + intensity * texture(bloom, uv).rgb, 1.0);
 }

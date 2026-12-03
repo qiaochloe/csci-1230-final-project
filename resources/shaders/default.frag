@@ -134,6 +134,7 @@ void main() {
     // Emissive surfaces glow regardless of lighting
     illum += vec4(c_emissive.rgb, 0.0);
 
-    frag_color = illum;
+    // Light and material alpha add up above, so reset it
+    frag_color = vec4(illum.rgb, 1.0);
     out_normal = vec4(normalize(view_norm), 1.0);
 }

@@ -17,7 +17,7 @@ impl Default for OutlineSettings {
             enabled: false,
             thickness: 1.0,
             depth_threshold: 0.1,
-            normal_threshold: 0.5,
+            normal_threshold: 1.0,
             darken: 0.35,
         }
     }

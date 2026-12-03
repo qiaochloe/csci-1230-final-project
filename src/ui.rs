@@ -158,6 +158,7 @@ impl MainWindow {
             settings_changed |= ui
                 .add(egui::Slider::new(&mut post.tonemap.exposure, 0.1..=8.0).logarithmic(true))
                 .changed();
+            settings_changed |= ui.checkbox(&mut post.tonemap.gamma, "Gamma 2.2").changed();
         });
 
         section(ui, "Color Grading", false, |ui| {
