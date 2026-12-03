@@ -1,0 +1,34 @@
+#version 330 core
+
+// Per-vertex attributes
+layout(location = 0) in vec3 vertex_pos;
+layout(location = 1) in vec3 vertex_norm;
+layout(location = 2) in vec3 vertex_color;
+layout(location = 3) in float vertex_emissive;
+
+// Per-instance model matrix, filling locations 4 to 7
+layout(location = 4) in mat4 instance_matrix;
+
+out vec3 world_pos;
+out vec3 world_norm;
+out vec3 view_norm;
+out vec3 color;
+out float emissive;
+
+uniform mat4 view_matrix;
+uniform mat4 projection_matrix;
+
+void main() {
+    vec4 world = instance_matrix * vec4(vertex_pos, 1.0);
+    world_pos = world.xyz;
+
+    // Normals transform by the inverse transpose
+    mat3 normal_matrix = transpose(inverse(mat3(instance_matrix)));
+    world_norm = normalize(normal_matrix * vertex_norm);
+    view_norm = mat3(view_matrix) * world_norm;
+
+    color = vertex_color;
+    emissive = vertex_emissive;
+
+    gl_Position = projection_matrix * view_matrix * world;
+}

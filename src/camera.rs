@@ -22,6 +22,17 @@ impl Camera {
         }
     }
 
+    /// Builds a camera at `pos` facing `target`, for when no scene file
+    /// gives one
+    pub fn looking_at(pos: Vec3, target: Vec3, up: Vec3, height_angle: f32) -> Self {
+        Camera {
+            pos,
+            look: (target - pos).normalize(),
+            up: up.normalize(),
+            height_angle,
+        }
+    }
+
     /// Builds the view matrix from the camera's eye position, look direction,
     /// and up vector
     pub fn view_matrix(&self) -> Mat4 {
