@@ -1,4 +1,3 @@
-mod bloom;
 mod lights;
 mod movement;
 mod post;
@@ -28,6 +27,7 @@ use crate::utils::{
 
 use lights::LightUniforms;
 use post::PostPipeline;
+pub use post::{BloomSettings, GradeSettings, OutlineSettings, TonemapSettings};
 use shape::Shape;
 use targets::SceneTargets;
 use uniforms::UniformLocations;

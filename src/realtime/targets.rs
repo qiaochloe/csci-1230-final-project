@@ -1,5 +1,7 @@
 use glow::{HasContext, NativeFramebuffer, NativeTexture};
 
+use super::post::pass::alloc_texture;
+
 pub struct SceneTargets {
     pub fbo: NativeFramebuffer,
     pub color: NativeTexture,  // HDR
@@ -71,7 +73,7 @@ impl SceneTargets {
         self.height = height;
 
         unsafe {
-            Self::alloc(
+            alloc_texture(
                 gl,
                 self.color,
                 glow::RGBA16F,
@@ -79,8 +81,9 @@ impl SceneTargets {
                 glow::FLOAT,
                 width,
                 height,
+                glow::NEAREST,
             );
-            Self::alloc(
+            alloc_texture(
                 gl,
                 self.normal,
                 glow::RGBA16F,
@@ -88,8 +91,9 @@ impl SceneTargets {
                 glow::FLOAT,
                 width,
                 height,
+                glow::NEAREST,
             );
-            Self::alloc(
+            alloc_texture(
                 gl,
                 self.depth,
                 glow::DEPTH_COMPONENT24,
@@ -97,53 +101,9 @@ impl SceneTargets {
                 glow::UNSIGNED_INT,
                 width,
                 height,
+                glow::NEAREST,
             );
             gl.bind_texture(glow::TEXTURE_2D, None);
-        }
-    }
-
-    pub(super) unsafe fn alloc(
-        gl: &glow::Context,
-        texture: NativeTexture,
-        internal: u32,
-        format: u32,
-        ty: u32,
-        width: i32,
-        height: i32,
-    ) {
-        unsafe {
-            gl.bind_texture(glow::TEXTURE_2D, Some(texture));
-            gl.tex_image_2d(
-                glow::TEXTURE_2D,
-                0,
-                internal as i32,
-                width,
-                height,
-                0,
-                format,
-                ty,
-                None,
-            );
-            gl.tex_parameter_i32(
-                glow::TEXTURE_2D,
-                glow::TEXTURE_MIN_FILTER,
-                glow::NEAREST as i32,
-            );
-            gl.tex_parameter_i32(
-                glow::TEXTURE_2D,
-                glow::TEXTURE_MAG_FILTER,
-                glow::NEAREST as i32,
-            );
-            gl.tex_parameter_i32(
-                glow::TEXTURE_2D,
-                glow::TEXTURE_WRAP_S,
-                glow::CLAMP_TO_EDGE as i32,
-            );
-            gl.tex_parameter_i32(
-                glow::TEXTURE_2D,
-                glow::TEXTURE_WRAP_T,
-                glow::CLAMP_TO_EDGE as i32,
-            );
         }
     }
 

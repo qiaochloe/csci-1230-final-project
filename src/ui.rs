@@ -107,75 +107,81 @@ impl MainWindow {
             });
 
         section(ui, "Outlines", false, |ui| {
-            settings_changed |= ui.checkbox(&mut post.outline, "Enabled").changed();
+            settings_changed |= ui.checkbox(&mut post.outline.enabled, "Enabled").changed();
             ui.label("Thickness:");
             settings_changed |= ui
-                .add(egui::Slider::new(&mut post.outline_thickness, 0.5..=4.0))
+                .add(egui::Slider::new(&mut post.outline.thickness, 0.5..=4.0))
                 .changed();
             ui.label("Depth Threshold:");
             settings_changed |= ui
-                .add(egui::Slider::new(&mut post.depth_threshold, 0.01..=1.0).logarithmic(true))
+                .add(
+                    egui::Slider::new(&mut post.outline.depth_threshold, 0.01..=1.0)
+                        .logarithmic(true),
+                )
                 .changed();
             ui.label("Normal Threshold:");
             settings_changed |= ui
-                .add(egui::Slider::new(&mut post.normal_threshold, 0.05..=2.0).logarithmic(true))
+                .add(
+                    egui::Slider::new(&mut post.outline.normal_threshold, 0.05..=2.0)
+                        .logarithmic(true),
+                )
                 .changed();
             ui.label("Darken:");
             settings_changed |= ui
-                .add(egui::Slider::new(&mut post.outline_darken, 0.0..=1.0))
+                .add(egui::Slider::new(&mut post.outline.darken, 0.0..=1.0))
                 .changed();
         });
 
         section(ui, "Bloom", false, |ui| {
-            settings_changed |= ui.checkbox(&mut post.bloom, "Enabled").changed();
+            settings_changed |= ui.checkbox(&mut post.bloom.enabled, "Enabled").changed();
             ui.label("Threshold:");
             settings_changed |= ui
-                .add(egui::Slider::new(&mut post.bloom_threshold, 0.1..=8.0).logarithmic(true))
+                .add(egui::Slider::new(&mut post.bloom.threshold, 0.1..=8.0).logarithmic(true))
                 .changed();
             ui.label("Knee:");
             settings_changed |= ui
-                .add(egui::Slider::new(&mut post.bloom_knee, 0.0..=1.0))
+                .add(egui::Slider::new(&mut post.bloom.knee, 0.0..=1.0))
                 .changed();
             ui.label("Intensity:");
             settings_changed |= ui
-                .add(egui::Slider::new(&mut post.bloom_intensity, 0.0..=2.0))
+                .add(egui::Slider::new(&mut post.bloom.intensity, 0.0..=2.0))
                 .changed();
             ui.label("Radius:");
             settings_changed |= ui
-                .add(egui::Slider::new(&mut post.bloom_radius, 0.5..=3.0))
+                .add(egui::Slider::new(&mut post.bloom.radius, 0.5..=3.0))
                 .changed();
         });
 
         section(ui, "Tonemap", false, |ui| {
-            settings_changed |= ui.checkbox(&mut post.tonemap, "Enabled").changed();
+            settings_changed |= ui.checkbox(&mut post.tonemap.enabled, "Enabled").changed();
             ui.label("Exposure:");
             settings_changed |= ui
-                .add(egui::Slider::new(&mut post.exposure, 0.1..=8.0).logarithmic(true))
+                .add(egui::Slider::new(&mut post.tonemap.exposure, 0.1..=8.0).logarithmic(true))
                 .changed();
         });
 
         section(ui, "Color Grading", false, |ui| {
-            settings_changed |= ui.checkbox(&mut post.grade, "Enabled").changed();
+            settings_changed |= ui.checkbox(&mut post.grade.enabled, "Enabled").changed();
             ui.horizontal(|ui| {
                 if ui.button("Star Birbs").clicked() {
-                    post.star_birbs_grade();
+                    post.grade.star_birbs();
                     settings_changed = true;
                 }
                 if ui.button("Reset").clicked() {
-                    post.reset_grade();
+                    post.grade.reset();
                     settings_changed = true;
                 }
             });
-            settings_changed |= rgb_sliders(ui, "Lift:", &mut post.lift, -0.5..=0.5);
-            settings_changed |= rgb_sliders(ui, "Gamma:", &mut post.gamma, 0.2..=3.0);
-            settings_changed |= rgb_sliders(ui, "Gain:", &mut post.gain, 0.0..=2.0);
+            settings_changed |= rgb_sliders(ui, "Lift:", &mut post.grade.lift, -0.5..=0.5);
+            settings_changed |= rgb_sliders(ui, "Gamma:", &mut post.grade.gamma, 0.2..=3.0);
+            settings_changed |= rgb_sliders(ui, "Gain:", &mut post.grade.gain, 0.0..=2.0);
             ui.label("Saturation:");
             settings_changed |= ui
-                .add(egui::Slider::new(&mut post.saturation, 0.0..=2.0))
+                .add(egui::Slider::new(&mut post.grade.saturation, 0.0..=2.0))
                 .changed();
             ui.label("Contrast:");
             settings_changed |= ui
-                .add(egui::Slider::new(&mut post.contrast, 0.5..=2.0))
+                .add(egui::Slider::new(&mut post.grade.contrast, 0.5..=2.0))
                 .changed();
         });
 
