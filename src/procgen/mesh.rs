@@ -1,5 +1,22 @@
 use glam::{Mat3, Mat4, Vec3};
 
+/// One drawn copy of a mesh. The tint multiplies every vertex color
+#[derive(Clone, Copy, Debug)]
+pub struct Instance {
+    pub transform: Mat4,
+    pub tint: Vec3,
+}
+
+impl Instance {
+    /// A copy with no tint
+    pub fn plain(transform: Mat4) -> Self {
+        Instance {
+            transform,
+            tint: Vec3::ONE,
+        }
+    }
+}
+
 /// An indexed triangle mesh with a color and emissive strength per vertex.
 /// This is the shared format for the asteroid and every prop archetype.
 #[derive(Clone, Debug, Default)]

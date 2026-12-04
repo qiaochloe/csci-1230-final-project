@@ -29,6 +29,7 @@ pub struct Settings {
     pub near_plane: f32,
     pub far_plane: f32,
     pub post: PostSettings,
+    pub spin: bool,
 }
 
 impl Settings {
@@ -38,6 +39,7 @@ impl Settings {
             shape_parameter2: 1,
             near_plane: 1.0,
             far_plane: 1.0,
+            spin: true,
             ..Default::default()
         }
     }

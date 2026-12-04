@@ -1,5 +1,5 @@
 #![allow(dead_code)]
-use super::Realtime;
+use super::{Realtime, SPIN_SPEED};
 use glam::{Vec2, Vec3};
 use std::time::Instant;
 use winit::keyboard::KeyCode;
@@ -55,6 +55,10 @@ impl Realtime {
         let elapsed = self.last_tick.elapsed();
         let delta_time = elapsed.as_secs_f32();
         self.last_tick = Instant::now();
+
+        if self.spin {
+            self.spin_angle = (self.spin_angle + SPIN_SPEED * delta_time) % std::f32::consts::TAU;
+        }
 
         let Some(camera) = &mut self.camera else {
             return;

@@ -2,6 +2,7 @@
 name = "star-birbs"
 version = "0.1.0"
 edition = "2024"
+default-run = "star-birbs"
 
 [dependencies]
 glam = "0.30"

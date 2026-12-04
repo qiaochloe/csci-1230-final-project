@@ -1,3 +1,4 @@
+mod instanced;
 mod lights;
 mod movement;
 mod post;
@@ -9,7 +10,7 @@ use std::collections::HashMap;
 use std::num::NonZeroU32;
 use std::time::Instant;
 
-use glam::{Mat3, Vec2};
+use glam::{Mat3, Mat4, Vec2, Vec3};
 use glow::{HasContext, Program};
 use winit::keyboard::KeyCode;
 
@@ -18,6 +19,10 @@ use crate::geometry::{
     Builder, cone::ConeBuilder, cube::CubeBuilder, cylinder::CylinderBuilder, mesh::Mesh,
     sphere::SphereBuilder,
 };
+use crate::procgen;
+use crate::procgen::asteroid::AsteroidParams;
+use crate::procgen::mesh::Instance;
+use crate::procgen::place::PropParams;
 use crate::settings::{PostSettings, Settings};
 use crate::utils::{
     scenedata::PrimitiveType,
@@ -25,12 +30,22 @@ use crate::utils::{
     shaderloader::ShaderLoader,
 };
 
+use instanced::GpuMesh;
 use lights::LightUniforms;
 use post::PostPipeline;
 pub use post::{BloomSettings, GradeSettings, OutlineSettings, TonemapSettings};
 use shape::Shape;
 use targets::SceneTargets;
-use uniforms::UniformLocations;
+use uniforms::{SceneUniformLocations, UniformLocations};
+
+/// Direction the sunlight travels, and the light colors for generated scenes
+const SUN_DIR: Vec3 = Vec3::new(-0.6, -0.5, -0.6);
+const SUN_COLOR: Vec3 = Vec3::new(1.0, 0.95, 0.9);
+const AMBIENT_COLOR: Vec3 = Vec3::new(0.25, 0.2, 0.35);
+
+/// How fast the generated asteroid spins about the world up axis, in
+/// radians per second
+const SPIN_SPEED: f32 = 0.5;
 
 pub struct Realtime {
     // Tick variables
@@ -60,6 +75,16 @@ pub struct Realtime {
     targets: Option<SceneTargets>, // Offscreen color, normal, and depth
     post: Option<PostPipeline>,
     post_settings: PostSettings,
+
+    // Generated asteroid and props, drawn instanced
+    scene_shader: Option<Program>,
+    scene_locations: SceneUniformLocations,
+    generated: Vec<GpuMesh>,
+    spin: bool,
+    /// Scene background, black until an asteroid is generated
+    background: Vec3,
+    /// Current rotation of the generated asteroid about world up
+    spin_angle: f32,
 }
 
 impl Realtime {
@@ -93,6 +118,12 @@ impl Realtime {
             targets: None,
             post: None,
             post_settings: PostSettings::default(),
+            scene_shader: None,
+            scene_locations: SceneUniformLocations::default(),
+            generated: Vec::new(),
+            spin: true,
+            background: Vec3::ZERO,
+            spin_angle: 0.0,
         }
     }
 
@@ -132,6 +163,15 @@ impl Realtime {
         self.locations = unsafe { UniformLocations::load(gl, shader) };
         // Build shape data
         self.build_shapes(gl, self.param1, self.param2);
+
+        let scene_shader = ShaderLoader::create_shader_program(
+            gl,
+            "resources/shaders/scene.vert",
+            "resources/shaders/scene.frag",
+        )
+        .unwrap();
+        self.scene_shader = Some(scene_shader);
+        self.scene_locations = unsafe { SceneUniformLocations::load(gl, scene_shader) };
 
         // Sized properly on the first paint, once the viewport is known
         self.targets = Some(SceneTargets::new(gl, 1, 1));
@@ -190,6 +230,79 @@ impl Realtime {
         }
     }
 
+    /// Builds the asteroid and props for `seed` and uploads them
+    pub fn generate(
+        &mut self,
+        gl: &glow::Context,
+        seed: u64,
+        params: &AsteroidParams,
+        props: &PropParams,
+    ) {
+        self.destroy_generated(gl);
+        let generated = procgen::generate(seed, params, props);
+        self.background = generated.background;
+
+        let mut asteroid = GpuMesh::new(gl, &generated.asteroid);
+        asteroid.upload_instances(gl, &[Instance::plain(Mat4::IDENTITY)]);
+        self.generated.push(asteroid);
+
+        for (mesh, instances) in &generated.props {
+            let mut prop = GpuMesh::new(gl, mesh);
+            prop.upload_instances(gl, instances);
+            self.generated.push(prop);
+        }
+
+        // Without a scene file there is no camera yet
+        if self.camera.is_none() {
+            self.reset_camera();
+        }
+    }
+
+    /// Puts the camera back at its starting view. That is the view of the
+    /// asteroid once one is generated, and the scene file camera otherwise
+    pub fn reset_camera(&mut self) {
+        self.camera = if !self.generated.is_empty() {
+            Some(Camera::looking_at(
+                Vec3::new(0.0, 5.0, 16.0),
+                Vec3::ZERO,
+                Vec3::Y,
+                45f32.to_radians(),
+            ))
+        } else if !self.render_data.shapes.is_empty() {
+            Some(Camera::new(&self.render_data.camera_data))
+        } else {
+            None
+        };
+    }
+
+    fn destroy_generated(&mut self, gl: &glow::Context) {
+        for mesh in std::mem::take(&mut self.generated) {
+            mesh.destroy(gl);
+        }
+    }
+
+    /// Draws the generated meshes into the bound scene targets
+    fn draw_generated(&self, gl: &glow::Context, view: &Mat4, proj: &Mat4) {
+        if self.generated.is_empty() {
+            return;
+        }
+        let loc = &self.scene_locations;
+        unsafe {
+            gl.use_program(self.scene_shader);
+            let model = Mat4::from_rotation_y(self.spin_angle);
+            gl.uniform_matrix_4_f32_slice(loc.model_matrix.as_ref(), false, &model.to_cols_array());
+            gl.uniform_matrix_4_f32_slice(loc.view_matrix.as_ref(), false, &view.to_cols_array());
+            gl.uniform_matrix_4_f32_slice(loc.proj_matrix.as_ref(), false, &proj.to_cols_array());
+            gl.uniform_3_f32_slice(loc.sun_dir.as_ref(), &SUN_DIR.normalize().to_array());
+            gl.uniform_3_f32_slice(loc.sun_color.as_ref(), &SUN_COLOR.to_array());
+            gl.uniform_3_f32_slice(loc.ambient_color.as_ref(), &AMBIENT_COLOR.to_array());
+            for mesh in &self.generated {
+                mesh.draw(gl);
+            }
+            gl.use_program(None);
+        }
+    }
+
     // Called whenever the OpenGL context changes or by an update() request
     pub fn paint_gl(&mut self, gl: &glow::Context) {
         // Where the final image goes
@@ -221,7 +334,7 @@ impl Realtime {
 
         // Scene pass draws into the offscreen targets
         targets.resize(gl, vw, vh);
-        targets.bind_and_clear(gl);
+        targets.bind_and_clear(gl, self.background);
 
         unsafe {
             // Use the shader program
@@ -310,6 +423,8 @@ impl Realtime {
 
             // Unbind program
             gl.use_program(None);
+
+            self.draw_generated(gl, &view, &proj);
         }
 
         // Post passes read the targets and draw into the output viewport
@@ -343,6 +458,7 @@ impl Realtime {
     pub fn finish(&mut self, gl: &glow::Context) {
         self.destroy_shapes(gl);
         self.destroy_meshes(gl);
+        self.destroy_generated(gl);
         if let Some(targets) = self.targets.take() {
             targets.destroy(gl);
         }
@@ -367,6 +483,7 @@ impl Realtime {
         self.near_plane = settings.near_plane;
         self.far_plane = settings.far_plane;
         self.post_settings = settings.post;
+        self.spin = settings.spin;
 
         // If the params changed, rebuild the shapes
         if settings.shape_parameter1 != self.param1 || settings.shape_parameter2 != self.param2 {

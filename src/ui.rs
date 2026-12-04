@@ -1,9 +1,14 @@
+use crate::procgen::asteroid::AsteroidParams;
+use crate::procgen::place::PropParams;
+use crate::procgen::theme::Theme;
 use crate::settings::{Settings, ViewMode};
 
 // Action requested by the sidebar UI that needs resources
 pub enum UiAction {
     UploadFile,
     SaveImage,
+    Generate(u64, AsteroidParams, PropParams),
+    ResetCamera,
 }
 
 // Everything the UI pass produced this frame
@@ -18,6 +23,9 @@ pub struct MainWindow {
     p2_value: i32,
     near_value: f64,
     far_value: f64,
+    seed: u64,
+    asteroid: AsteroidParams,
+    props: PropParams,
 }
 
 impl MainWindow {
@@ -27,6 +35,9 @@ impl MainWindow {
             p2_value: 5,
             near_value: 0.1,
             far_value: 100.0,
+            seed: 1,
+            asteroid: AsteroidParams::random(1),
+            props: PropParams::default().with_seed(1),
         }
     }
 
@@ -42,6 +53,20 @@ impl MainWindow {
         let mut actions = Vec::new();
         let mut settings_changed = false;
 
+        ui.horizontal(|ui| {
+            // A new seed or a Generate click rolls the sliders from the seed
+            let mut roll = ui.button("Generate").clicked();
+            ui.label("Seed:");
+            roll |= ui.add(egui::DragValue::new(&mut self.seed)).changed();
+            if roll {
+                self.asteroid = AsteroidParams::random(self.seed);
+                self.props = self.props.with_seed(self.seed);
+                actions.push(UiAction::Generate(self.seed, self.asteroid, self.props));
+            }
+        });
+        if ui.button("Reset Camera").clicked() {
+            actions.push(UiAction::ResetCamera);
+        }
         if ui.button("Upload Scene File").clicked() {
             actions.push(UiAction::UploadFile);
         }
@@ -50,6 +75,85 @@ impl MainWindow {
         }
 
         // Each section folds under its heading so the sidebar stays short
+        section(ui, "Asteroid", true, |ui| {
+            if ui.checkbox(&mut settings.spin, "Spin").changed() {
+                settings_changed = true;
+            }
+            let a = &mut self.asteroid;
+            let mut changed = false;
+            changed |= ui
+                .add(egui::Slider::new(&mut a.lobes, 1..=4).text("Lobes"))
+                .changed();
+            changed |= ui
+                .add(egui::Slider::new(&mut a.lobe_blend, 0.0..=0.6).text("Lobe Blend"))
+                .changed();
+            changed |= ui
+                .add(egui::Slider::new(&mut a.elongation, 1.0..=2.0).text("Elongation"))
+                .changed();
+            changed |= ui.checkbox(&mut a.shelf, "Shelf").changed();
+            changed |= ui.checkbox(&mut a.slab, "Slab").changed();
+            changed |= ui
+                .add(egui::Slider::new(&mut a.terrace_steps, 0..=4).text("Terrace Steps"))
+                .changed();
+            changed |= ui
+                .add(egui::Slider::new(&mut a.terrace_depth, 0.0..=0.2).text("Terrace Depth"))
+                .changed();
+            changed |= ui
+                .add(egui::Slider::new(&mut a.craters, 0..=5).text("Craters"))
+                .changed();
+            changed |= ui
+                .add(egui::Slider::new(&mut a.crater_size, 0.1..=0.5).text("Crater Size"))
+                .changed();
+            changed |= ui
+                .add(egui::Slider::new(&mut a.crater_depth, 0.0..=0.3).text("Crater Depth"))
+                .changed();
+            changed |= ui
+                .add(egui::Slider::new(&mut a.spots, 0..=30).text("Spots"))
+                .changed();
+            changed |= ui
+                .add(egui::Slider::new(&mut a.knobs, 0..=20).text("Knobs"))
+                .changed();
+            changed |= ui
+                .add(egui::Slider::new(&mut a.crust, 0.0..=0.1).text("Crust"))
+                .changed();
+            changed |= ui
+                .add(egui::Slider::new(&mut a.crust_holes, 0.0..=1.0).text("Crust Holes"))
+                .changed();
+            changed |= ui.checkbox(&mut a.lava, "Lava Core").changed();
+            changed |= ui
+                .add(egui::Slider::new(&mut a.brim, 0.0..=0.3).text("Brim"))
+                .changed();
+            changed |= ui
+                .add(egui::Slider::new(&mut a.noise, 0.0..=0.1).text("Noise"))
+                .changed();
+            // Regenerate right away so the sliders feel live
+            if changed {
+                actions.push(UiAction::Generate(self.seed, *a, self.props));
+            }
+        });
+
+        section(ui, "Structures", true, |ui| {
+            let p = &mut self.props;
+            let mut changed = false;
+            egui::ComboBox::from_label("Theme")
+                .selected_text(p.theme.name())
+                .show_ui(ui, |ui| {
+                    for theme in Theme::ALL {
+                        changed |= ui
+                            .selectable_value(&mut p.theme, theme, theme.name())
+                            .changed();
+                    }
+                });
+            changed |= ui
+                .add(egui::Slider::new(&mut p.density, 0.0..=1.0).text("Density"))
+                .changed();
+            changed |= ui.checkbox(&mut p.pipes, "Pipes").changed();
+            changed |= ui.checkbox(&mut p.patches, "Resource Patches").changed();
+            if changed {
+                actions.push(UiAction::Generate(self.seed, self.asteroid, *p));
+            }
+        });
+
         section(ui, "Tesselation", true, |ui| {
             ui.label("Parameter 1:");
             if ui

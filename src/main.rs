@@ -12,7 +12,7 @@ use raw_window_handle::HasWindowHandle;
 use winit::application::ApplicationHandler;
 use winit::event::{ElementState, MouseButton, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
-use winit::keyboard::PhysicalKey;
+use winit::keyboard::{KeyCode, ModifiersState, PhysicalKey};
 use winit::window::{Window, WindowAttributes, WindowId};
 
 use star_birbs::ASPECT_RATIO;
@@ -38,6 +38,7 @@ struct App {
     device_pixel_ratio: f64,
     last_tick: Instant,
     cursor_pos: (f32, f32),
+    modifiers: ModifiersState,
 }
 
 impl App {
@@ -57,11 +58,16 @@ impl App {
             device_pixel_ratio: 1.0,
             last_tick: Instant::now(),
             cursor_pos: (0.0, 0.0),
+            modifiers: ModifiersState::empty(),
         }
     }
 
     fn handle_ui_action(&mut self, action: UiAction, gl: &glow::Context, width: i32, height: i32) {
         match action {
+            UiAction::Generate(seed, params, props) => {
+                self.realtime.generate(gl, seed, &params, &props)
+            }
+            UiAction::ResetCamera => self.realtime.reset_camera(),
             UiAction::UploadFile => {
                 // Get abs path of scene file
                 let dialog = rfd::FileDialog::new()
@@ -247,7 +253,23 @@ impl ApplicationHandler<()> for App {
                     }
                 }
             }
+            WindowEvent::ModifiersChanged(modifiers) => {
+                self.modifiers = modifiers.state();
+            }
             WindowEvent::KeyboardInput { event, .. } => {
+                // Keys pressed with Cmd are shortcuts, not camera movement.
+                // winit has no File menu, so Cmd-W is handled here
+                if self.modifiers.super_key() {
+                    if event.state == ElementState::Pressed
+                        && event.physical_key == PhysicalKey::Code(KeyCode::KeyW)
+                    {
+                        if let Some(gl) = &self.gl {
+                            self.realtime.finish(gl);
+                        }
+                        event_loop.exit();
+                    }
+                    return;
+                }
                 if let PhysicalKey::Code(code) = event.physical_key {
                     match event.state {
                         ElementState::Pressed => self.realtime.key_press_event(code),

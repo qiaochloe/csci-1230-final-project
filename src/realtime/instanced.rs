@@ -1,15 +1,18 @@
-use glam::Mat4;
 use glow::HasContext;
 
-use crate::procgen::mesh::Mesh;
+use crate::procgen::mesh::{Instance, Mesh};
 
 /// Floats per vertex, which are position, normal, color, and emissive
 const VERTEX_FLOATS: usize = 3 + 3 + 3 + 1;
 /// The instance matrix fills four attribute slots starting here
 const INSTANCE_ATTRIB: u32 = 4;
+/// The instance tint comes right after the matrix
+const TINT_ATTRIB: u32 = 8;
+/// Floats per instance, which are the matrix and the tint
+const INSTANCE_FLOATS: usize = 16 + 3;
 
 /// Owns the GL buffers for one `Mesh` drawn many times with
-/// `glDrawElementsInstanced`. Each instance has its own model matrix.
+/// `glDrawElementsInstanced`. Each instance has its own model matrix and tint.
 pub struct GpuMesh {
     vao: glow::VertexArray,
     vbo: glow::Buffer,
@@ -49,7 +52,14 @@ impl GpuMesh {
             let stride = (VERTEX_FLOATS * 4) as i32;
             for (location, size, offset) in [(0, 3, 0), (1, 3, 3), (2, 3, 6), (3, 1, 9)] {
                 gl.enable_vertex_attrib_array(location);
-                gl.vertex_attrib_pointer_f32(location, size, glow::FLOAT, false, stride, offset * 4);
+                gl.vertex_attrib_pointer_f32(
+                    location,
+                    size,
+                    glow::FLOAT,
+                    false,
+                    stride,
+                    offset * 4,
+                );
             }
 
             // The element buffer binding is stored in the VAO
@@ -60,9 +70,10 @@ impl GpuMesh {
                 glow::STATIC_DRAW,
             );
 
-            // Per-instance mat4, one column per attribute slot, advancing
-            // once per instance instead of once per vertex
+            // Per-instance mat4, one column per attribute slot, then the
+            // tint, advancing once per instance instead of once per vertex
             gl.bind_buffer(glow::ARRAY_BUFFER, Some(instance_vbo));
+            let stride = (INSTANCE_FLOATS * 4) as i32;
             for column in 0..4 {
                 let location = INSTANCE_ATTRIB + column;
                 gl.enable_vertex_attrib_array(location);
@@ -71,11 +82,14 @@ impl GpuMesh {
                     4,
                     glow::FLOAT,
                     false,
-                    16 * 4,
+                    stride,
                     (column * 4 * 4) as i32,
                 );
                 gl.vertex_attrib_divisor(location, 1);
             }
+            gl.enable_vertex_attrib_array(TINT_ATTRIB);
+            gl.vertex_attrib_pointer_f32(TINT_ATTRIB, 3, glow::FLOAT, false, stride, 16 * 4);
+            gl.vertex_attrib_divisor(TINT_ATTRIB, 1);
 
             gl.bind_vertex_array(None);
             gl.bind_buffer(glow::ARRAY_BUFFER, None);
@@ -92,9 +106,13 @@ impl GpuMesh {
         }
     }
 
-    /// Replaces the instance matrices
-    pub fn upload_instances(&mut self, gl: &glow::Context, transforms: &[Mat4]) {
-        let data: Vec<f32> = transforms.iter().flat_map(|m| m.to_cols_array()).collect();
+    /// Replaces the instances
+    pub fn upload_instances(&mut self, gl: &glow::Context, instances: &[Instance]) {
+        let mut data: Vec<f32> = Vec::with_capacity(instances.len() * INSTANCE_FLOATS);
+        for instance in instances {
+            data.extend_from_slice(&instance.transform.to_cols_array());
+            data.extend_from_slice(&instance.tint.to_array());
+        }
         unsafe {
             gl.bind_buffer(glow::ARRAY_BUFFER, Some(self.instance_vbo));
             gl.buffer_data_u8_slice(
@@ -104,7 +122,7 @@ impl GpuMesh {
             );
             gl.bind_buffer(glow::ARRAY_BUFFER, None);
         }
-        self.instance_count = transforms.len() as i32;
+        self.instance_count = instances.len() as i32;
     }
 
     /// Draws every instance in one call. The caller binds the shader.

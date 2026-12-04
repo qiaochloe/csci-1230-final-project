@@ -1,3 +1,4 @@
+use glam::Vec3;
 use glow::{HasContext, NativeFramebuffer, NativeTexture};
 
 use super::post::pass::alloc_texture;
@@ -107,13 +108,15 @@ impl SceneTargets {
         }
     }
 
-    /// Binds the FBO, sets the viewport to cover it, and clears every attachment
-    pub fn bind_and_clear(&self, gl: &glow::Context) {
+    /// Binds the FBO, sets the viewport to cover it, and clears every
+    /// attachment. The HDR color attachment is cleared to `background`
+    pub fn bind_and_clear(&self, gl: &glow::Context, background: Vec3) {
         unsafe {
             gl.bind_framebuffer(glow::FRAMEBUFFER, Some(self.fbo));
             gl.viewport(0, 0, self.width, self.height);
             gl.clear_color(0.0, 0.0, 0.0, 1.0);
             gl.clear(glow::COLOR_BUFFER_BIT | glow::DEPTH_BUFFER_BIT);
+            gl.clear_buffer_f32_slice(glow::COLOR, 0, &background.extend(1.0).to_array());
         }
     }
 
