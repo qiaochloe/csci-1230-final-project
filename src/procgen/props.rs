@@ -786,7 +786,7 @@ fn tentacle(p: &Palette, rng: &mut Rng) -> Mesh {
         }
     } else {
         for _ in 0..14 {
-            let i = 2 + rng.below(steps as usize - 6);
+            let i = 2 + rng.below(steps - 6);
             let a = rng.range(0.0, TAU);
             let n = inner[i] * a.cos() + Vec3::Z * a.sin();
             let m = Mat4::from_scale_rotation_translation(

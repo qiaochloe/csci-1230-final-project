@@ -63,6 +63,13 @@ impl Theme {
         }
     }
 
+    /// The theme called `name`, ignoring case
+    pub fn from_name(name: &str) -> Option<Self> {
+        Theme::ALL
+            .into_iter()
+            .find(|t| t.name().eq_ignore_ascii_case(name))
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             Theme::Outpost => "Outpost",

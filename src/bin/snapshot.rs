@@ -36,12 +36,9 @@ fn main() {
     let out = std::path::PathBuf::from(args.get(1).map_or("target", |s| s.as_str()));
     let first: u64 = args.get(2).and_then(|s| s.parse().ok()).unwrap_or(1);
     let count: u64 = args.get(3).and_then(|s| s.parse().ok()).unwrap_or(5);
-    let theme = args.get(4).map(|name| {
-        *Theme::ALL
-            .iter()
-            .find(|t| t.name().eq_ignore_ascii_case(name))
-            .expect("unknown theme")
-    });
+    let theme = args
+        .get(4)
+        .map(|name| Theme::from_name(name).expect("unknown theme"));
     let seeds: Vec<u64> = (first..)
         .filter(|&s| theme.is_none_or(|t| Theme::random(s) == t))
         .take(count as usize)
