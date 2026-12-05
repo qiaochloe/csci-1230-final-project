@@ -772,11 +772,6 @@ impl AsteroidShape {
         self.color.body
     }
 
-    /// Shadow band tint for this seed, multiplied into the lit color
-    pub fn shade_color(&self) -> Vec3 {
-        self.color.shade
-    }
-
     /// The warm rim color for this seed
     pub fn rim_color(&self) -> Vec3 {
         self.color.rim
@@ -1081,7 +1076,7 @@ fn random_dir(rng: &mut Rng) -> Vec3 {
 }
 
 /// Unit icosphere as directions and counterclockwise triangle indices
-pub fn icosphere(subdivisions: u32) -> (Vec<Vec3>, Vec<u32>) {
+fn icosphere(subdivisions: u32) -> (Vec<Vec3>, Vec<u32>) {
     let t = (1.0 + 5f32.sqrt()) / 2.0;
     let mut verts: Vec<Vec3> = [
         (-1.0, t, 0.0),

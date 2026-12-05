@@ -61,7 +61,7 @@ fn fade(t: f32) -> f32 {
 }
 
 /// 3D gradient noise, roughly in [-1, 1]
-pub fn perlin(p: Vec3, seed: u32) -> f32 {
+fn perlin(p: Vec3, seed: u32) -> f32 {
     let cell = p.floor();
     let f = p - cell;
     let (x, y, z) = (cell.x as i32, cell.y as i32, cell.z as i32);

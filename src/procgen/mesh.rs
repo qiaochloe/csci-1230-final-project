@@ -65,18 +65,6 @@ impl Mesh {
         index
     }
 
-    /// Adds a triangle with its own three vertices, all facing along the
-    /// triangle's face normal. Counterclockwise corners face outward.
-    pub fn push_flat_triangle(&mut self, corners: [Vec3; 3], colors: [Vec3; 3], emissive: f32) {
-        let normal = (corners[1] - corners[0])
-            .cross(corners[2] - corners[0])
-            .normalize_or_zero();
-        for (pos, color) in corners.into_iter().zip(colors) {
-            let index = self.push_vertex(pos, normal, color, emissive);
-            self.indices.push(index);
-        }
-    }
-
     /// Copies `other` into this mesh, moved by `transform`
     pub fn append(&mut self, other: &Mesh, transform: Mat4) {
         let offset = self.positions.len() as u32;

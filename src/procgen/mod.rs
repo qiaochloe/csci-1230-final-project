@@ -16,7 +16,6 @@ use props::{Kind, Palette};
 
 /// Everything the CPU builds for one seed, ready to upload
 pub struct Generated {
-    pub shape: AsteroidShape,
     pub asteroid: Mesh,
     /// One mesh per prop archetype, with its instances
     pub props: Vec<(Mesh, Vec<Instance>)>,
@@ -57,6 +56,5 @@ pub fn generate(seed: u64, params: &AsteroidParams, prop_params: &PropParams) ->
         background: shape.space_color(),
         asteroid,
         props,
-        shape,
     }
 }

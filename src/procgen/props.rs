@@ -727,12 +727,14 @@ fn ore(color: Vec3, emissive: f32, rng: &mut Rng) -> Mesh {
     );
     let mut mesh = Mesh::default();
     let mut facet = |corners: [Vec3; 3]| {
-        let up = (corners[1] - corners[0])
+        let normal = (corners[1] - corners[0])
             .cross(corners[2] - corners[0])
-            .normalize_or_zero()
-            .y;
-        let shade = color * (0.45 + 0.55 * up);
-        mesh.push_flat_triangle(corners, [shade; 3], emissive);
+            .normalize_or_zero();
+        let shade = color * (0.45 + 0.55 * normal.y);
+        for pos in corners {
+            let index = mesh.push_vertex(pos, normal, shade, emissive);
+            mesh.indices.push(index);
+        }
     };
     for i in 0..n {
         let j = (i + 1) % n;
