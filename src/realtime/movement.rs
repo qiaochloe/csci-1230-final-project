@@ -1,4 +1,3 @@
-#![allow(dead_code)]
 use super::{Realtime, SPIN_SPEED};
 use glam::{Vec2, Vec3};
 use std::time::Instant;
@@ -12,11 +11,11 @@ const ROTATION_SENSITIVITY: f32 = 0.005;
 
 impl Realtime {
     pub fn key_press_event(&mut self, key: KeyCode) {
-        self.key_map.insert(key, true);
+        self.keys_down.insert(key);
     }
 
     pub fn key_release_event(&mut self, key: KeyCode) {
-        self.key_map.insert(key, false);
+        self.keys_down.remove(&key);
     }
 
     pub fn mouse_press_event(&mut self, x: f32, y: f32) {
@@ -76,7 +75,7 @@ impl Realtime {
             (KeyCode::ControlLeft, -Vec3::Y),
             (KeyCode::ControlRight, -Vec3::Y),
         ] {
-            if self.key_map.get(&key).copied().unwrap_or(false) {
+            if self.keys_down.contains(&key) {
                 direction += offset;
             }
         }

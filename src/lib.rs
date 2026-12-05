@@ -1,5 +1,4 @@
 pub mod camera;
-pub mod geometry;
 pub mod procgen;
 pub mod realtime;
 pub mod settings;

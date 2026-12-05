@@ -5,8 +5,7 @@ use crate::settings::{Settings, ViewMode};
 
 // Action requested by the sidebar UI that needs resources
 pub enum UiAction {
-    UploadFile,
-    SaveImage,
+    SaveImage(u64),
     Generate(u64, AsteroidParams, PropParams),
     ResetCamera,
 }
@@ -19,10 +18,6 @@ pub struct UiResult {
 
 // Sidebar widget state to keep settings in sync
 pub struct MainWindow {
-    p1_value: i32,
-    p2_value: i32,
-    near_value: f64,
-    far_value: f64,
     seed: u64,
     asteroid: AsteroidParams,
     props: PropParams,
@@ -31,22 +26,10 @@ pub struct MainWindow {
 impl MainWindow {
     pub fn new() -> Self {
         MainWindow {
-            p1_value: 5,
-            p2_value: 5,
-            near_value: 0.1,
-            far_value: 100.0,
             seed: 1,
             asteroid: AsteroidParams::random(1),
             props: PropParams::default().with_seed(1),
         }
-    }
-
-    // Applies the current widget state onto `settings`
-    pub fn apply_defaults(&self, settings: &mut Settings) {
-        settings.shape_parameter1 = self.p1_value;
-        settings.shape_parameter2 = self.p2_value;
-        settings.near_plane = self.near_value as f32;
-        settings.far_plane = self.far_value as f32;
     }
 
     pub fn ui(&mut self, ui: &mut egui::Ui, settings: &mut Settings) -> UiResult {
@@ -67,11 +50,8 @@ impl MainWindow {
         if ui.button("Reset Camera").clicked() {
             actions.push(UiAction::ResetCamera);
         }
-        if ui.button("Upload Scene File").clicked() {
-            actions.push(UiAction::UploadFile);
-        }
         if ui.button("Save Image").clicked() {
-            actions.push(UiAction::SaveImage);
+            actions.push(UiAction::SaveImage(self.seed));
         }
 
         // Each section folds under its heading so the sidebar stays short
@@ -154,42 +134,15 @@ impl MainWindow {
             }
         });
 
-        section(ui, "Tesselation", true, |ui| {
-            ui.label("Parameter 1:");
-            if ui
-                .add(egui::Slider::new(&mut self.p1_value, 1..=25))
-                .changed()
-            {
-                settings.shape_parameter1 = self.p1_value;
-                settings_changed = true;
-            }
-            ui.label("Parameter 2:");
-            if ui
-                .add(egui::Slider::new(&mut self.p2_value, 1..=25))
-                .changed()
-            {
-                settings.shape_parameter2 = self.p2_value;
-                settings_changed = true;
-            }
-        });
-
         section(ui, "Camera", true, |ui| {
             ui.label("Near Plane:");
-            if ui
-                .add(egui::Slider::new(&mut self.near_value, 0.01..=10.0))
-                .changed()
-            {
-                settings.near_plane = self.near_value as f32;
-                settings_changed = true;
-            }
+            settings_changed |= ui
+                .add(egui::Slider::new(&mut settings.near_plane, 0.01..=10.0))
+                .changed();
             ui.label("Far Plane:");
-            if ui
-                .add(egui::Slider::new(&mut self.far_value, 10.0..=100.0))
-                .changed()
-            {
-                settings.far_plane = self.far_value as f32;
-                settings_changed = true;
-            }
+            settings_changed |= ui
+                .add(egui::Slider::new(&mut settings.far_plane, 10.0..=100.0))
+                .changed();
         });
 
         let post = &mut settings.post;

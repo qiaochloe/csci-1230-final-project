@@ -1,9 +1,7 @@
 use glam::{Mat3, Mat4, Vec3, Vec4};
 
-use crate::utils::scenedata::SceneCameraData;
-
-/// The scene's camera, with the keyboard and mouse movement applied on top of
-/// the position and orientation the scene file specified
+/// The camera, with the keyboard and mouse movement applied on top of its
+/// starting position and orientation
 pub struct Camera {
     pos: Vec3,
     look: Vec3,
@@ -12,18 +10,7 @@ pub struct Camera {
 }
 
 impl Camera {
-    /// Builds a camera from parsed scene data
-    pub fn new(data: &SceneCameraData) -> Self {
-        Camera {
-            pos: data.pos.truncate(),
-            look: data.look.truncate().normalize(),
-            up: data.up.truncate().normalize(),
-            height_angle: data.height_angle,
-        }
-    }
-
-    /// Builds a camera at `pos` facing `target`, for when no scene file
-    /// gives one
+    /// Builds a camera at `pos` facing `target`
     pub fn looking_at(pos: Vec3, target: Vec3, up: Vec3, height_angle: f32) -> Self {
         Camera {
             pos,
@@ -76,17 +63,6 @@ impl Camera {
     /// The direction the camera is facing, normalized
     pub fn look(&self) -> Vec3 {
         self.look
-    }
-
-    /// The camera's up direction, normalized but not yet orthogonalized
-    /// against `look`
-    pub fn up(&self) -> Vec3 {
-        self.up
-    }
-
-    /// The vertical field of view, in radians
-    pub fn height_angle(&self) -> f32 {
-        self.height_angle
     }
 
     /// The camera's right-hand direction, matching the `u` axis that

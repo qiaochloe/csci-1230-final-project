@@ -35,20 +35,6 @@ pub struct Mesh {
 }
 
 impl Mesh {
-    /// Wraps triangle soup from the builders in `geometry`, which is a flat
-    /// list of interleaved [pos, normal] vertices, giving every vertex the
-    /// same color and emissive strength
-    pub fn from_soup(data: &[f32], color: Vec3, emissive: f32) -> Mesh {
-        let mut mesh = Mesh::default();
-        for vertex in data.chunks_exact(6) {
-            let pos = Vec3::new(vertex[0], vertex[1], vertex[2]);
-            let normal = Vec3::new(vertex[3], vertex[4], vertex[5]);
-            let index = mesh.push_vertex(pos, normal, color, emissive);
-            mesh.indices.push(index);
-        }
-        mesh
-    }
-
     pub fn vertex_count(&self) -> usize {
         self.positions.len()
     }
@@ -121,25 +107,17 @@ impl Mesh {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::geometry::{Builder, cube::CubeBuilder};
-
-    #[test]
-    fn from_soup_keeps_every_vertex() {
-        let soup = CubeBuilder::new(1, 1).build();
-        let mesh = Mesh::from_soup(&soup, Vec3::ONE, 0.0);
-        assert_eq!(mesh.vertex_count(), soup.len() / 6);
-        assert_eq!(mesh.indices.len(), mesh.vertex_count());
-    }
+    use crate::procgen::shapes::prism;
 
     #[test]
     fn append_offsets_indices_and_moves_positions() {
-        let part = Mesh::from_soup(&CubeBuilder::new(1, 1).build(), Vec3::ONE, 0.0);
+        let part = prism(4, 1.0, 0.0, 1.0, Vec3::ONE, 0.0);
         let mut mesh = part.clone();
         mesh.append(&part, Mat4::from_translation(Vec3::Y));
 
         let n = part.vertex_count();
         assert_eq!(mesh.vertex_count(), 2 * n);
-        assert_eq!(mesh.indices[n], part.indices[0] + n as u32);
+        assert_eq!(mesh.indices[part.indices.len()], part.indices[0] + n as u32);
         assert_eq!(mesh.positions[n], part.positions[0] + Vec3::Y);
     }
 }

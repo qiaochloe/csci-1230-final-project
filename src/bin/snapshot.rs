@@ -24,7 +24,6 @@ use star_birbs::procgen::place::PropParams;
 use star_birbs::procgen::theme::Theme;
 use star_birbs::realtime::Realtime;
 use star_birbs::settings::Settings;
-use star_birbs::ui::MainWindow;
 use star_birbs::utils::gl_window::GlWindow;
 
 /// Pixel size of one grid cell, in the app's aspect ratio
@@ -81,11 +80,8 @@ impl Snapshot {
     /// Draws every seed into a grid cell and saves the grid
     fn render_grid(&self, gl: &glow::Context) -> std::path::PathBuf {
         // Same startup as the app in main.rs
-        let mut settings = Settings::new();
-        MainWindow::new().apply_defaults(&mut settings);
         let mut realtime = Realtime::new();
-        realtime.init_gl(gl, CELL_W as i32, CELL_H as i32, 1.0);
-        realtime.settings_changed(gl, &settings);
+        realtime.init_gl(gl, &Settings::new());
 
         std::fs::create_dir_all(&self.out).expect("could not make the output folder");
         let cell_path = self.out.join("snapshot-cell.png");
