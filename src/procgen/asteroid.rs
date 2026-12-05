@@ -222,7 +222,11 @@ impl AsteroidParams {
         let mut rng = Rng::new(seed ^ 0x5EED_5EED_5EED_5EED);
         let lobes = rng.int(2, 4);
         // Usually 1 to 3 craters and sometimes up to 5
-        let craters = if rng.int(0, 4) == 0 { rng.int(4, 5) } else { rng.int(1, 3) };
+        let craters = if rng.int(0, 4) == 0 {
+            rng.int(4, 5)
+        } else {
+            rng.int(1, 3)
+        };
         let spots = rng.int(10, 20);
         let terrace_steps = if rng.int(0, 9) < 4 { 0 } else { rng.int(1, 3) };
         let shelf = rng.int(0, 1) == 1;

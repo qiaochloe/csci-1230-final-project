@@ -9,11 +9,11 @@ use glam::{Mat4, Quat, Vec2, Vec3};
 
 use super::mesh::Mesh;
 use super::noise::Rng;
-use super::sphere::GOLDEN_ANGLE;
 use super::shapes::{
     Profile, ROUND, ball, capsule_disc, dashes, dome, funnel, gem, hex_prism, prism,
     rounded_cylinder, sweep, torus, windows,
 };
+use super::sphere::GOLDEN_ANGLE;
 
 /// Emissive strength that passes the bloom threshold
 const GLOW: f32 = 3.0;
@@ -50,6 +50,11 @@ pub enum Kind {
 }
 
 impl Kind {
+    /// Docks and thrusters, the big props that break the silhouette
+    pub fn is_hero(self) -> bool {
+        matches!(self, Kind::Dock | Kind::Thruster)
+    }
+
     pub const ALL: [Kind; 20] = [
         Kind::Dock,
         Kind::Thruster,

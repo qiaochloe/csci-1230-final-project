@@ -18,6 +18,9 @@ use super::theme::{Recipe, Theme};
 /// the curve of a sphere is rejected
 const MAX_SLOPE_DEG: f32 = 28.0;
 
+/// Docks and thrusters may stand on steeper ground than other buildings
+const HERO_SLOPE_DEG: f32 = 35.0;
+
 /// Ground whose normal leans further than this from the radial direction
 /// is rejected, so buildings never stand sideways
 const MAX_TILT_DEG: f32 = 50.0;
@@ -127,8 +130,8 @@ impl Placer<'_> {
     fn try_place(&mut self, kind: Kind, dir: Vec3, scale: f32, frame: Option<Quat>) -> bool {
         let dir = dir.normalize();
         let angle = self.footprint(kind, scale, dir);
-        let slope = if matches!(kind, Kind::Dock | Kind::Thruster) {
-            35.0
+        let slope = if kind.is_hero() {
+            HERO_SLOPE_DEG
         } else {
             MAX_SLOPE_DEG
         };
@@ -139,15 +142,29 @@ impl Placer<'_> {
         true
     }
 
+    /// The first of `spots` where a `kind` at `scale` fits on level ground
+    fn first_fit(
+        &self,
+        spots: impl IntoIterator<Item = Vec3>,
+        kind: Kind,
+        scale: f32,
+    ) -> Option<Vec3> {
+        spots
+            .into_iter()
+            .find(|&d| self.fits(d, self.footprint(kind, scale, d), MAX_SLOPE_DEG))
+    }
+
+    /// Stands up along `up` with a random spin about it
+    fn random_frame(&mut self, up: Vec3) -> Quat {
+        Quat::from_rotation_arc(Vec3::Y, up) * Quat::from_rotation_y(self.rng.range(0.0, TAU))
+    }
+
     /// Places a prop without checking the ground
     fn put(&mut self, kind: Kind, dir: Vec3, scale: f32, angle: f32, frame: Option<Quat>) {
         let up = self.shape.normal(dir);
         let rotation = match frame {
             Some(q) => Quat::from_rotation_arc(q * Vec3::Y, up) * q,
-            None => {
-                Quat::from_rotation_arc(Vec3::Y, up)
-                    * Quat::from_rotation_y(self.rng.range(0.0, TAU))
-            }
+            None => self.random_frame(up),
         };
         let transform = Mat4::from_scale_rotation_translation(
             Vec3::splat(scale),
@@ -333,16 +350,14 @@ impl Placer<'_> {
         for _ in 0..count {
             // Try the most open spots until an extractor fits
             let spots = self.open_spots();
-            let Some(center) = spots.into_iter().take(20).find(|&d| {
-                let a = self.footprint(Kind::Extractor, PATCH_EXTRACTOR, d);
-                self.fits(d, a, MAX_SLOPE_DEG)
-            }) else {
+            let Some(center) =
+                self.first_fit(spots.into_iter().take(20), Kind::Extractor, PATCH_EXTRACTOR)
+            else {
                 return;
             };
             // Identical extractors share one rotation so the grid lines up
             let up = self.shape.normal(center);
-            let frame = Quat::from_rotation_arc(Vec3::Y, up)
-                * Quat::from_rotation_y(self.rng.range(0.0, TAU));
+            let frame = self.random_frame(up);
             let rings = if self.rng.next_f32() < grid { 1 } else { 0 };
             let step = 2.0 * Kind::Extractor.footprint() * PATCH_EXTRACTOR * 1.04;
             let origin = self.shape.surface(center);
@@ -381,9 +396,7 @@ impl Placer<'_> {
                 let up = self.shape.normal(dir);
                 let lean = Quat::from_rotation_x(self.rng.range(-tilt, tilt))
                     * Quat::from_rotation_z(self.rng.range(-tilt, tilt));
-                let rotation = Quat::from_rotation_arc(Vec3::Y, up)
-                    * Quat::from_rotation_y(self.rng.range(0.0, TAU))
-                    * lean;
+                let rotation = self.random_frame(up) * lean;
                 let scale = self.rng.range(0.12, 0.22);
                 let pos = self.shape.surface(dir) - up * scale * 0.2;
                 self.sites.push(Site {
@@ -404,10 +417,7 @@ impl Placer<'_> {
     /// Hubs far apart, each ringed by smaller buildings that nearly touch it
     fn clusters(&mut self, count: usize, satellites: (u32, u32)) {
         for _ in 0..count {
-            let Some(center) = self.open_spots().into_iter().find(|&d| {
-                let a = self.footprint(Kind::Hub, 1.15, d);
-                self.fits(d, a, MAX_SLOPE_DEG)
-            }) else {
+            let Some(center) = self.first_fit(self.open_spots(), Kind::Hub, 1.15) else {
                 return;
             };
             // Fall back to the size that was checked when the rolled one
@@ -461,15 +471,11 @@ impl Placer<'_> {
     fn solar(&mut self, count: usize) {
         let scale = SOLAR_SCALE;
         for _ in 0..count {
-            let Some(center) = self.open_spots().into_iter().find(|&d| {
-                let a = self.footprint(Kind::Solar, scale, d);
-                self.fits(d, a, MAX_SLOPE_DEG)
-            }) else {
+            let Some(center) = self.first_fit(self.open_spots(), Kind::Solar, scale) else {
                 return;
             };
             let up = self.shape.normal(center);
-            let frame = Quat::from_rotation_arc(Vec3::Y, up)
-                * Quat::from_rotation_y(self.rng.range(0.0, TAU));
+            let frame = self.random_frame(up);
             let step = 3f32.sqrt() * scale * 1.04;
             // Random jitter on the ring distance makes ragged honeycombs
             let mut cells: Vec<(Vec3, f32)> = hex_cells(frame, 2)
@@ -598,7 +604,6 @@ pub fn pipes(shape: &AsteroidShape, sites: &[Site], color: Vec3, collar: Vec3) -
     }
     edges.sort_by(|a, b| a.0.total_cmp(&b.0));
     let mut group: Vec<usize> = (0..nodes.len()).collect();
-    let big = |k: Kind| matches!(k, Kind::Dock | Kind::Thruster);
     for (_, i, j) in edges {
         let (gi, gj) = (root(&mut group, i), root(&mut group, j));
         if gi == gj {
@@ -610,7 +615,7 @@ pub fn pipes(shape: &AsteroidShape, sites: &[Site], color: Vec3, collar: Vec3) -
         }
         group[gi] = gj;
         tube(&mut mesh, &path, color, collar);
-        if big(nodes[i].1) || big(nodes[j].1) {
+        if nodes[i].1.is_hero() || nodes[j].1.is_hero() {
             for side in [-2.5, 2.5] {
                 let path = ground_path(shape, nodes[i].0, nodes[j].0, side * PIPE_RADIUS);
                 if !path.iter().any(|&(d, _)| shape.blocked(d)) {
