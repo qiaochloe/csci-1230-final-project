@@ -715,9 +715,16 @@ fn ore(color: Vec3, emissive: f32, rng: &mut Rng) -> Mesh {
         let a = TAU * (i as f32 + rng.range(-0.3, 0.3)) / n as f32;
         let r = rng.range(0.75, 1.0);
         bottom.push(at(a) * r - Vec3::Y * 0.2);
-        top.push(at(a + rng.range(-0.1, 0.1)) * r * rng.range(0.55, 0.75) + Vec3::Y * rng.range(0.2, 0.3));
+        top.push(
+            at(a + rng.range(-0.1, 0.1)) * r * rng.range(0.55, 0.75)
+                + Vec3::Y * rng.range(0.2, 0.3),
+        );
     }
-    let peak = Vec3::new(rng.range(-0.15, 0.15), rng.range(0.3, 0.4), rng.range(-0.15, 0.15));
+    let peak = Vec3::new(
+        rng.range(-0.15, 0.15),
+        rng.range(0.3, 0.4),
+        rng.range(-0.15, 0.15),
+    );
     let mut mesh = Mesh::default();
     let mut facet = |corners: [Vec3; 3]| {
         let up = (corners[1] - corners[0])
@@ -822,8 +829,15 @@ mod tests {
             let mesh = ore(Vec3::ONE, 0.0, &mut Rng::new(seed));
             let center = mesh.positions.iter().sum::<Vec3>() / mesh.positions.len() as f32;
             for (i, tri) in mesh.indices.chunks_exact(3).enumerate() {
-                let mid = tri.iter().map(|&k| mesh.positions[k as usize]).sum::<Vec3>() / 3.0;
-                assert!(mesh.normals[tri[0] as usize].dot(mid - center) > 0.0, "facet {i}");
+                let mid = tri
+                    .iter()
+                    .map(|&k| mesh.positions[k as usize])
+                    .sum::<Vec3>()
+                    / 3.0;
+                assert!(
+                    mesh.normals[tri[0] as usize].dot(mid - center) > 0.0,
+                    "facet {i}"
+                );
             }
         }
     }

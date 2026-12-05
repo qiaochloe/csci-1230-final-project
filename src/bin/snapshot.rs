@@ -96,8 +96,9 @@ impl Snapshot {
                 .iter()
                 .map(|&seed| {
                     scope.spawn(move || {
-                        let params = AsteroidParams::random(seed);
-                        procgen::generate(seed, &params, &PropParams::default().with_seed(seed))
+                        let props = PropParams::default().with_seed(seed);
+                        let params = AsteroidParams::random(seed, props.theme);
+                        procgen::generate(seed, &params, &props)
                     })
                 })
                 .collect();

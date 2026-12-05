@@ -25,7 +25,7 @@ pub struct Generated {
 }
 
 pub fn generate(seed: u64, params: &AsteroidParams, prop_params: &PropParams) -> Generated {
-    let mut shape = AsteroidShape::new(seed, params);
+    let mut shape = AsteroidShape::new(seed, params, prop_params.theme);
     // Placement paints resource patches, so it runs before the mesh is built
     let sites = place::place(&mut shape, prop_params, seed ^ 0xD0_3E);
     let asteroid = shape.build_mesh();

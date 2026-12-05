@@ -754,7 +754,11 @@ mod tests {
     use crate::procgen::asteroid::AsteroidParams;
 
     fn placed(seed: u64) -> (AsteroidShape, Vec<Site>) {
-        let mut shape = AsteroidShape::new(seed, &AsteroidParams::random(seed));
+        let mut shape = AsteroidShape::new(
+            seed,
+            &AsteroidParams::random(seed, Theme::random(seed)),
+            Theme::random(seed),
+        );
         let sites = place(&mut shape, &PropParams::default(), seed);
         (shape, sites)
     }
@@ -793,7 +797,11 @@ mod tests {
         let count = |theme: Theme, kind: Kind| {
             (0..10)
                 .map(|seed| {
-                    let mut shape = AsteroidShape::new(seed, &AsteroidParams::random(seed));
+                    let mut shape = AsteroidShape::new(
+                        seed,
+                        &AsteroidParams::random(seed, Theme::random(seed)),
+                        Theme::random(seed),
+                    );
                     let params = PropParams {
                         theme,
                         ..PropParams::default()
@@ -817,13 +825,13 @@ mod tests {
     fn nothing_sits_on_lava() {
         let mut lava_seeds = 0;
         for seed in 0..60 {
-            let mut params = AsteroidParams::random(seed);
+            let mut params = AsteroidParams::random(seed, Theme::random(seed));
             if params.crust == 0.0 {
                 continue;
             }
             params.lava = true;
             lava_seeds += 1;
-            let mut shape = AsteroidShape::new(seed, &params);
+            let mut shape = AsteroidShape::new(seed, &params, Theme::random(seed));
             let sites = place(&mut shape, &PropParams::default(), seed);
             // Crater props skip the ground check on purpose
             assert!(
@@ -838,7 +846,11 @@ mod tests {
     #[test]
     fn each_patch_has_one_piece_type() {
         for seed in 0..10 {
-            let mut shape = AsteroidShape::new(seed, &AsteroidParams::random(seed));
+            let mut shape = AsteroidShape::new(
+                seed,
+                &AsteroidParams::random(seed, Theme::random(seed)),
+                Theme::random(seed),
+            );
             let params = PropParams {
                 theme: Theme::Mining,
                 ..PropParams::default()

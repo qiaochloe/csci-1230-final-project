@@ -53,7 +53,14 @@ impl GpuMesh {
             );
             let stride = (VERTEX_FLOATS * 4) as i32;
             // Locations 4 to 8 hold instance data, so paint and mask use 9 and 10
-            let attributes = [(0, 3, 0), (1, 3, 3), (2, 3, 6), (3, 1, 9), (9, 3, 10), (10, 1, 13)];
+            let attributes = [
+                (0, 3, 0),
+                (1, 3, 3),
+                (2, 3, 6),
+                (3, 1, 9),
+                (9, 3, 10),
+                (10, 1, 13),
+            ];
             for (location, size, offset) in attributes {
                 gl.enable_vertex_attrib_array(location);
                 gl.vertex_attrib_pointer_f32(

@@ -203,8 +203,9 @@ pub struct AsteroidParams {
 }
 
 impl AsteroidParams {
-    /// Values rolled from `seed`, in the ranges seen in the references
-    pub fn random(seed: u64) -> Self {
+    /// Values rolled from `seed`, in the ranges seen in the references.
+    /// Fiery themes get a lava core
+    pub fn random(seed: u64, theme: Theme) -> Self {
         let mut rng = Rng::new(seed ^ 0x5EED_5EED_5EED_5EED);
         let mut int = |lo: u32, hi: u32| lo + (rng.next_u64() % (hi - lo + 1) as u64) as u32;
         let lobes = int(2, 4);
@@ -218,7 +219,7 @@ impl AsteroidParams {
         // Half the seeds get a crust. Only fiery seeds have a lava core, and
         // they always get a crust to show it through. Knobs only go on bare
         // rock
-        let fiery = Theme::random(seed) == Theme::Fiery;
+        let fiery = theme == Theme::Fiery;
         let has_crust = int(0, 1) == 1 || fiery;
         let lava = fiery;
         let knobs = if !has_crust && int(0, 2) == 0 {
@@ -307,7 +308,7 @@ pub struct AsteroidShape {
 }
 
 impl AsteroidShape {
-    pub fn new(seed: u64, params: &AsteroidParams) -> Self {
+    pub fn new(seed: u64, params: &AsteroidParams, theme: Theme) -> Self {
         // Each feature draws from its own stream so moving one slider does
         // not reshuffle the others
         let stream = |k: u64| Rng::new(seed ^ k.wrapping_mul(0x9E37_79B9_7F4A_7C15));
@@ -456,7 +457,7 @@ impl AsteroidShape {
             .collect();
 
         let mut rng = stream(6);
-        let pool = schemes(Theme::random(seed));
+        let pool = schemes(theme);
         let mut color = ROCK_COLORS[pool[(rng.next_u64() % pool.len() as u64) as usize]];
         shape.noise_seed = rng.next_u64() as u32;
         // One hue rotation for every color keeps the harmony while no two
@@ -842,18 +843,21 @@ impl AsteroidShape {
         }
         // Noise on the spot distance makes a wobbly painted outline
         let spots = |d: Vec3| {
-            self.spots.iter().enumerate().fold(f32::NEG_INFINITY, |f, (i, spot)| {
-                let wobble = 0.6 * fbm(d * 14.0, 2, self.noise_seed.wrapping_add(50 + i as u32));
-                f.max((0.975 - spot.x(d) - wobble) * spot.angle)
-            })
+            self.spots
+                .iter()
+                .enumerate()
+                .fold(f32::NEG_INFINITY, |f, (i, spot)| {
+                    let wobble =
+                        0.6 * fbm(d * 14.0, 2, self.noise_seed.wrapping_add(50 + i as u32));
+                    f.max((0.975 - spot.x(d) - wobble) * spot.angle)
+                })
         };
         layers.push(Layer::new(spots, spot_color));
         // Resource paint stays on rock where a patch overlaps lava
         let patches = move |d: Vec3| {
-            let f = self
-                .patches
-                .iter()
-                .fold(f32::NEG_INFINITY, |f, spot| f.max((0.95 - spot.x(d)) * spot.angle));
+            let f = self.patches.iter().fold(f32::NEG_INFINITY, |f, spot| {
+                f.max((0.95 - spot.x(d)) * spot.angle)
+            });
             if lava { f.min(-core(d)) } else { f }
         };
         layers.push(Layer::new(patches, Ink::Color(c.body * 0.7)));
@@ -867,13 +871,16 @@ impl AsteroidShape {
         layers.push(Layer::new(rims, Ink::Color(c.rim)));
         // Crater floors are a very dark shadow tone so the tubes read as deep holes
         let floors = |d: Vec3| {
-            self.craters
-                .iter()
-                .fold(f32::NEG_INFINITY, |f, crater| f.max((0.95 - crater.x(d)) * crater.angle))
+            self.craters.iter().fold(f32::NEG_INFINITY, |f, crater| {
+                f.max((0.95 - crater.x(d)) * crater.angle)
+            })
         };
         layers.push(Layer::new(floors, Ink::Color(floor)));
 
-        let masks: Vec<f32> = layers.iter().map(|layer| edge_mask(&*layer.field, dir)).collect();
+        let masks: Vec<f32> = layers
+            .iter()
+            .map(|layer| edge_mask(&*layer.field, dir))
+            .collect();
         let top = masks.iter().rposition(|&m| m > 0.0);
 
         // Everything below the top layer, each cut hard at its edge
@@ -1155,7 +1162,7 @@ mod tests {
     }
 
     fn shape(seed: u64) -> AsteroidShape {
-        AsteroidShape::new(seed, &AsteroidParams::default())
+        AsteroidShape::new(seed, &AsteroidParams::default(), Theme::random(seed))
     }
 
     #[test]

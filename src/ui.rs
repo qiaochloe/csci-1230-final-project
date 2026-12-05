@@ -27,7 +27,7 @@ impl MainWindow {
     pub fn new() -> Self {
         MainWindow {
             seed: 1,
-            asteroid: AsteroidParams::random(1),
+            asteroid: AsteroidParams::random(1, Theme::random(1)),
             props: PropParams::default().with_seed(1),
         }
     }
@@ -42,8 +42,8 @@ impl MainWindow {
             ui.label("Seed:");
             roll |= ui.add(egui::DragValue::new(&mut self.seed)).changed();
             if roll {
-                self.asteroid = AsteroidParams::random(self.seed);
                 self.props = self.props.with_seed(self.seed);
+                self.asteroid = AsteroidParams::random(self.seed, self.props.theme);
                 actions.push(UiAction::Generate(self.seed, self.asteroid, self.props));
             }
         });
@@ -114,16 +114,21 @@ impl MainWindow {
 
         section(ui, "Structures", true, |ui| {
             let p = &mut self.props;
-            let mut changed = false;
+            let mut theme_changed = false;
             egui::ComboBox::from_label("Theme")
                 .selected_text(p.theme.name())
                 .show_ui(ui, |ui| {
                     for theme in Theme::ALL {
-                        changed |= ui
+                        theme_changed |= ui
                             .selectable_value(&mut p.theme, theme, theme.name())
                             .changed();
                     }
                 });
+            // The theme also decides the rock colors and the lava core
+            if theme_changed {
+                self.asteroid = AsteroidParams::random(self.seed, p.theme);
+            }
+            let mut changed = theme_changed;
             changed |= ui
                 .add(egui::Slider::new(&mut p.density, 0.0..=1.0).text("Density"))
                 .changed();
