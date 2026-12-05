@@ -207,23 +207,22 @@ impl AsteroidParams {
     /// Fiery themes get a lava core
     pub fn random(seed: u64, theme: Theme) -> Self {
         let mut rng = Rng::new(seed ^ 0x5EED_5EED_5EED_5EED);
-        let mut int = |lo: u32, hi: u32| lo + (rng.next_u64() % (hi - lo + 1) as u64) as u32;
-        let lobes = int(2, 4);
+        let lobes = rng.int(2, 4);
         // Usually 1 to 3 craters and sometimes up to 5
-        let craters = if int(0, 4) == 0 { int(4, 5) } else { int(1, 3) };
-        let spots = int(10, 20);
-        let terrace_steps = if int(0, 9) < 4 { 0 } else { int(1, 3) };
-        let shelf = int(0, 1) == 1;
+        let craters = if rng.int(0, 4) == 0 { rng.int(4, 5) } else { rng.int(1, 3) };
+        let spots = rng.int(10, 20);
+        let terrace_steps = if rng.int(0, 9) < 4 { 0 } else { rng.int(1, 3) };
+        let shelf = rng.int(0, 1) == 1;
         // A quarter of seeds get a slab, from its own stream
         let slab = Rng::new(seed ^ 0x51AB_51AB).next_f32() < 0.25;
         // Half the seeds get a crust. Only fiery seeds have a lava core, and
         // they always get a crust to show it through. Knobs only go on bare
         // rock
         let fiery = theme == Theme::Fiery;
-        let has_crust = int(0, 1) == 1 || fiery;
+        let has_crust = rng.int(0, 1) == 1 || fiery;
         let lava = fiery;
-        let knobs = if !has_crust && int(0, 2) == 0 {
-            int(6, 14)
+        let knobs = if !has_crust && rng.int(0, 2) == 0 {
+            rng.int(6, 14)
         } else {
             0
         };
@@ -407,7 +406,7 @@ impl AsteroidShape {
         let mut rng = stream(4);
         let crater_count = params.craters as usize;
         while shape.craters.len() < crater_count {
-            let lobe = &shape.lobes[(rng.next_u64() % shape.lobes.len() as u64) as usize];
+            let lobe = &shape.lobes[rng.below(shape.lobes.len())];
             let axis = lobe.center.normalize();
             let mut out = random_dir(&mut rng);
             if out.dot(axis) < 0.0 {
@@ -458,7 +457,7 @@ impl AsteroidShape {
 
         let mut rng = stream(6);
         let pool = schemes(theme);
-        let mut color = ROCK_COLORS[pool[(rng.next_u64() % pool.len() as u64) as usize]];
+        let mut color = ROCK_COLORS[rng.pick(pool)];
         shape.noise_seed = rng.next_u64() as u32;
         // One hue rotation for every color keeps the harmony while no two
         // seeds match exactly
@@ -477,7 +476,7 @@ impl AsteroidShape {
         // The slab sits on the side of a lobe, from its own stream
         let mut rng = stream(9);
         if params.slab {
-            let lobe = &shape.lobes[(rng.next_u64() % shape.lobes.len() as u64) as usize];
+            let lobe = &shape.lobes[rng.below(shape.lobes.len())];
             let axis = lobe.center.normalize_or_zero();
             let mut out = random_dir(&mut rng);
             if out.dot(axis) < 0.0 {

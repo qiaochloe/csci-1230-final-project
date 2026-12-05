@@ -189,11 +189,7 @@ impl Placer<'_> {
 
     /// A whole number from `lo` to `hi` inclusive
     fn roll(&mut self, (lo, hi): (u32, u32)) -> u32 {
-        lo + (self.rng.next_u64() % (hi - lo + 1) as u64) as u32
-    }
-
-    fn kind_of(&mut self, kinds: &[Kind]) -> Kind {
-        kinds[(self.rng.next_u64() % kinds.len() as u64) as usize]
+        self.rng.int(lo, hi)
     }
 
     /// Big docks and thrusters on lobe tips, so they break the silhouette.
@@ -316,7 +312,7 @@ impl Placer<'_> {
     /// so each clump reads as one patch of bushes, berries or mushrooms
     fn plants(&mut self, count: usize) {
         for _ in 0..count {
-            let main = self.kind_of(&[Kind::Bush, Kind::Berry, Kind::Shroom]);
+            let main = self.rng.pick(&[Kind::Bush, Kind::Berry, Kind::Shroom]);
             let spots = self.open_spots();
             let Some(_) = spots.into_iter().take(30).find(|&d| {
                 let scale = self.rng.range(0.9, 1.3);
@@ -325,7 +321,7 @@ impl Placer<'_> {
                 return;
             };
             let i = self.sites.len() - 1;
-            let extra = 3 + (self.rng.next_u64() % 4) as usize;
+            let extra = 3 + self.rng.below(4);
             for _ in 0..extra {
                 self.grow_from(i, &[main, main, Kind::Tuft, Kind::Tuft]);
             }
@@ -423,8 +419,7 @@ impl Placer<'_> {
             {
                 continue;
             }
-            let n = satellites.0
-                + (self.rng.next_u64() % (satellites.1 - satellites.0 + 1) as u64) as u32;
+            let n = self.roll(satellites);
             for _ in 0..n {
                 self.grow_from(
                     self.sites.len() - 1,
@@ -443,7 +438,7 @@ impl Placer<'_> {
             .find(|&&(d, _)| d == base_dir)
             .map_or(0.0, |&(_, a)| a);
         for _ in 0..12 {
-            let kind = self.kind_of(kinds);
+            let kind = self.rng.pick(kinds);
             let scale = match kind {
                 // Solar panels keep one size so they tile
                 Kind::Solar => SOLAR_SCALE,
@@ -483,7 +478,7 @@ impl Placer<'_> {
                 .map(|(offset, dist)| (offset, dist + self.rng.range(0.0, 1.2)))
                 .collect();
             cells.sort_by(|x, y| x.1.total_cmp(&y.1));
-            let want = 3 + (self.rng.next_u64() % 6) as usize;
+            let want = 3 + self.rng.below(6);
             let origin = self.shape.surface(center);
             let mut placed = 0;
             for (offset, _) in cells {
@@ -538,7 +533,7 @@ pub fn place(shape: &mut AsteroidShape, params: &PropParams, seed: u64) -> Vec<S
             if buildings.is_empty() {
                 break;
             }
-            let i = buildings[(placer.rng.next_u64() % buildings.len() as u64) as usize];
+            let i = placer.rng.pick(&buildings);
             if placer.grow_from(i, recipe.grow_kinds) {
                 grown += 1;
             }

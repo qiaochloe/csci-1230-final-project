@@ -145,7 +145,7 @@ impl Kind {
                 .total_cmp(&a.piece_color().distance(rock))
         });
         // Any of the three farthest, so patches on one rock can differ
-        pieces[(rng.next_u64() % 3) as usize]
+        pieces[rng.below(3)]
     }
 }
 
@@ -255,9 +255,8 @@ const PIPES: [Vec3; 4] = [
 
 impl Palette {
     pub fn random(rng: &mut Rng, rock: Vec3, rim: Vec3) -> Self {
-        let mut pick = |list: &[Vec3]| list[(rng.next_u64() % list.len() as u64) as usize];
-        let body = pick(&BODIES);
-        let glow = pick(&GLOWS);
+        let body = rng.pick(&BODIES);
+        let glow = rng.pick(&GLOWS);
         // The accent follows the rock's rim hue so each asteroid gets its
         // own scheme, like orange bands on salmon rock. Only accents that
         // contrast with the rock count
@@ -276,7 +275,7 @@ impl Palette {
         let pipe = farthest(&PIPES, rock, rng);
         let mut floras = FLORAS;
         floras.sort_by(|a, b| b.leaf.distance(rock).total_cmp(&a.leaf.distance(rock)));
-        let flora = floras[(rng.next_u64() % 2) as usize];
+        let flora = floras[rng.below(2)];
         Palette {
             body,
             skirt: METAL,
@@ -293,7 +292,7 @@ impl Palette {
 fn farthest(list: &[Vec3], from: Vec3, rng: &mut Rng) -> Vec3 {
     let mut sorted = list.to_vec();
     sorted.sort_by(|a, b| b.distance(from).total_cmp(&a.distance(from)));
-    sorted[(rng.next_u64() % 2) as usize]
+    sorted[rng.below(2)]
 }
 
 pub fn build(kind: Kind, p: &Palette, rng: &mut Rng) -> Mesh {
@@ -415,7 +414,7 @@ fn silo(p: &Palette, rng: &mut Rng) -> Mesh {
     let mut parts = vec![rounded_cylinder(0.7, SKIRT, 0.1, 0.05, p.skirt, 0.0)];
     let mut y = 0.04;
     let mut r = 0.7;
-    let stacks = 2 + (rng.next_u64() % 2) as usize;
+    let stacks = 2 + rng.below(2);
     for i in 0..stacks {
         let h = rng.range(0.6, 0.9);
         parts.push(capsule_disc(r, y, y + h, 0.12 * r, p.body, 0.0));
@@ -537,7 +536,7 @@ fn jar(p: &Palette, rng: &mut Rng) -> Mesh {
 /// A thick disc with knobs around the edge, set nearly flat into the
 /// ground, like references 14 and 20
 fn hatch(p: &Palette, rng: &mut Rng) -> Mesh {
-    let knobs = 6 + (rng.next_u64() % 3) as u32;
+    let knobs = rng.int(6, 8);
     let mut mesh = merge([
         rounded_cylinder(1.0, SKIRT, 0.04, 0.03, p.skirt, 0.0),
         capsule_disc(1.0, 0.0, 0.2, 0.08, p.body, 0.0),
@@ -586,7 +585,7 @@ fn dots(center: Vec3, r: f32, count: u32, size: f32, color: Vec3, emissive: f32)
 /// references 9 and 19. Every other egg is a shade darker
 fn bush(p: &Palette, rng: &mut Rng) -> Mesh {
     let f = &p.flora;
-    let count = 2 + (rng.next_u64() % 3) as usize;
+    let count = 2 + rng.below(3);
     let mut mesh = Mesh::default();
     for i in 0..count {
         let a = TAU * i as f32 / count as f32 + rng.range(-0.4, 0.4);
@@ -639,7 +638,7 @@ fn berry(p: &Palette, rng: &mut Rng) -> Mesh {
 /// the fungus in reference 18
 fn shroom(p: &Palette, rng: &mut Rng) -> Mesh {
     let f = &p.flora;
-    let count = 2 + (rng.next_u64() % 2) as usize;
+    let count = 2 + rng.below(2);
     let mut mesh = Mesh::default();
     for i in 0..count {
         let a = TAU * i as f32 / count as f32 + rng.range(-0.5, 0.5);
@@ -655,7 +654,7 @@ fn shroom(p: &Palette, rng: &mut Rng) -> Mesh {
             rounded_cylinder(0.1, SKIRT, h, 0.04, f.grass, 0.0),
             capsule_disc(r, h - 0.06, h + 0.12, 0.08, f.leaf, 0.0),
         ]);
-        let spots = 3 + (rng.next_u64() % 3) as u32;
+        let spots = rng.int(3, 5);
         for k in 0..spots {
             let sa = k as f32 * 2.399_963 + a;
             let sd = r * (0.2 + 0.55 * k as f32 / spots as f32);
@@ -707,7 +706,7 @@ fn sprig(p: &Palette) -> Mesh {
 /// faces up, so the top stays bright and the sides fall dark like
 /// polished metal
 fn ore(color: Vec3, emissive: f32, rng: &mut Rng) -> Mesh {
-    let n = 5 + (rng.next_u64() % 3) as usize;
+    let n = 5 + rng.below(3);
     let at = |a: f32| Vec3::new(a.cos(), 0.0, -a.sin());
     let mut bottom = Vec::new();
     let mut top = Vec::new();
@@ -781,7 +780,7 @@ fn tentacle(p: &Palette, rng: &mut Rng) -> Mesh {
         }
     } else {
         for _ in 0..14 {
-            let i = (rng.next_u64() % (steps as u64 - 6)) as usize + 2;
+            let i = 2 + rng.below(steps as usize - 6);
             let a = rng.range(0.0, TAU);
             let n = inner[i] * a.cos() + Vec3::Z * a.sin();
             let m = Mat4::from_scale_rotation_translation(
