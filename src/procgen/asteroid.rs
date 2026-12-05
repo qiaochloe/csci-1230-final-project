@@ -25,6 +25,12 @@ const TERRACE_RISER: f32 = 0.03;
 /// Width of the crust edge in noise units. Small keeps the step hard
 const CRUST_EDGE: f32 = 0.02;
 
+/// Where a crater's flat floor ends, in units of the crater radius
+const CRATER_FLOOR: f32 = 0.85;
+
+/// How far past its radius a crater levels the terrace and keeps props off
+const CRATER_REACH: f32 = 1.35;
+
 /// Half the thickness of the crust brim, relative to the asteroid radius
 const BRIM_HALF: f32 = 0.05;
 
@@ -413,13 +419,7 @@ impl AsteroidShape {
         let mut rng = stream(4);
         let crater_count = params.craters as usize;
         while shape.craters.len() < crater_count {
-            let lobe = &shape.lobes[rng.below(shape.lobes.len())];
-            let axis = lobe.center.normalize();
-            let mut out = random_dir(&mut rng);
-            if out.dot(axis) < 0.0 {
-                out = -out;
-            }
-            let dir = shape.stretch_dir(lobe.center + out * lobe.radius);
+            let (dir, out) = shape.random_lobe_point(&mut rng);
             let angle = params.crater_size * rng.range(0.85, 1.15);
             let depth = params.crater_depth * rng.range(0.85, 1.15);
             // The tube leans the way the lobe surface faces
@@ -483,13 +483,7 @@ impl AsteroidShape {
         // The slab sits on the side of a lobe, from its own stream
         let mut rng = stream(9);
         if params.slab {
-            let lobe = &shape.lobes[rng.below(shape.lobes.len())];
-            let axis = lobe.center.normalize_or_zero();
-            let mut out = random_dir(&mut rng);
-            if out.dot(axis) < 0.0 {
-                out = -out;
-            }
-            let dir = shape.stretch_dir(lobe.center + out * lobe.radius);
+            let (dir, _) = shape.random_lobe_point(&mut rng);
             shape.slab = Some(Slab {
                 dir,
                 angle: rng.range(0.3, 0.45),
@@ -528,12 +522,28 @@ impl AsteroidShape {
         (p + self.long_axis * (self.stretch - 1.0) * p.dot(self.long_axis)).normalize()
     }
 
+    /// Undoes the stretch along the long axis, without normalizing
+    fn unstretch(&self, dir: Vec3) -> Vec3 {
+        dir + self.long_axis * (1.0 / self.stretch - 1.0) * dir.dot(self.long_axis)
+    }
+
+    /// A point on the outer half of a random lobe. Returns its stretched
+    /// direction and the direction it faces out of the lobe
+    fn random_lobe_point(&self, rng: &mut Rng) -> (Vec3, Vec3) {
+        let lobe = &self.lobes[rng.below(self.lobes.len())];
+        let mut out = random_dir(rng);
+        if out.dot(lobe.center.normalize_or_zero()) < 0.0 {
+            out = -out;
+        }
+        (self.stretch_dir(lobe.center + out * lobe.radius), out)
+    }
+
     /// Lobe surface along `dir` after the stretch. A point `t * dir` on the
     /// stretched surface comes from the unstretched point along
     /// `q = dir` with the long axis part divided by `stretch`, so the hit
     /// is the unstretched radius along `q` divided by `|q|`
     fn body_radius(&self, dir: Vec3) -> f32 {
-        let q = dir + self.long_axis * (1.0 / self.stretch - 1.0) * dir.dot(self.long_axis);
+        let q = self.unstretch(dir);
         let len = q.length();
         lobes_radius(&self.lobes, self.params.lobe_blend, q / len) / len
     }
@@ -598,9 +608,9 @@ impl AsteroidShape {
         let mut terrace = self.terrace_drop(dir);
         for crater in &self.craters {
             let x = crater.x(dir);
-            let floor = 1.0 - smoothstep(0.85, 1.0, x);
+            let floor = 1.0 - smoothstep(CRATER_FLOOR, 1.0, x);
             let rim = (-((x - 1.1) / 0.18).powi(2)).exp();
-            let level = 1.0 - smoothstep(1.35, 1.6, x);
+            let level = 1.0 - smoothstep(CRATER_REACH, 1.6, x);
             terrace += (self.terrace_drop(crater.dir) - terrace) * level;
             let t = crater.side(dir) * crater.lean;
             r += crater.depth * (0.7 * rim * (1.0 + t) - floor * (1.0 - 0.3 * t));
@@ -644,8 +654,7 @@ impl AsteroidShape {
     /// Brightness of the lobe that forms the surface along `dir`. Where
     /// two lobes meet the tones blend over a narrow band on the crease
     fn lobe_tone(&self, dir: Vec3) -> f32 {
-        let q = dir + self.long_axis * (1.0 / self.stretch - 1.0) * dir.dot(self.long_axis);
-        let q = q.normalize();
+        let q = self.unstretch(dir).normalize();
         let (mut best, mut next) = ((f32::NEG_INFINITY, 1.0), (f32::NEG_INFINITY, 1.0));
         for (lobe, &tone) in self.lobes.iter().zip(&self.lobe_tones) {
             let t = lobe.hit(q);
@@ -698,7 +707,7 @@ impl AsteroidShape {
 
     /// Whether `dir` falls inside a crater or on its rim
     pub fn in_crater(&self, dir: Vec3) -> bool {
-        self.craters.iter().any(|c| c.x(dir) < 1.35)
+        self.craters.iter().any(|c| c.x(dir) < CRATER_REACH)
     }
 
     /// Whether buildings, gems and pipes should stay off `dir`. That is
@@ -740,7 +749,7 @@ impl AsteroidShape {
         let mut craters: Vec<(Vec3, f32)> = self
             .craters
             .iter()
-            .map(|c| (c.dir, c.angle * 0.85))
+            .map(|c| (c.dir, c.angle * CRATER_FLOOR))
             .collect();
         craters.sort_by(|a, b| b.1.total_cmp(&a.1));
         craters
@@ -828,6 +837,7 @@ impl AsteroidShape {
         if self.terrace.is_some() {
             layers.push(Layer::new(|d| self.terrace_field(d), Ink::Color(c.second)));
         }
+        let core_layer = layers.len();
         if crust {
             let core_color = if lava { LAVA } else { c.second };
             layers.push(Layer::new(core, Ink::Color(core_color)));
@@ -835,6 +845,7 @@ impl AsteroidShape {
                 layers.push(Layer::new(|d| 1.5 - self.brim_x(d), Ink::Color(c.second)));
             }
         }
+        let hot_layer = layers.len();
         if lava {
             // Mottled yellow blobs on the orange base
             let hot = move |d: Vec3| {
@@ -869,6 +880,7 @@ impl AsteroidShape {
                 f.max((x - 0.98).min(1.3 - x) * crater.angle)
             })
         };
+        let rim_layer = layers.len();
         layers.push(Layer::new(rims, Ink::Color(c.rim)));
         // Crater floors are a very dark shadow tone so the tubes read as deep holes
         let floors = |d: Vec3| {
@@ -876,6 +888,7 @@ impl AsteroidShape {
                 f.max((0.95 - crater.x(d)) * crater.angle)
             })
         };
+        let floor_layer = layers.len();
         layers.push(Layer::new(floors, Ink::Color(floor)));
 
         let masks: Vec<f32> = layers
@@ -905,13 +918,10 @@ impl AsteroidShape {
         let shade = 1.0 - 0.3 * 0.8 * contact;
 
         // Glow stays soft since bloom blurs it anyway
-        let n = layers.len();
-        let (rim, dark) = (masks[n - 2], masks[n - 1]);
+        let (rim, dark) = (masks[rim_layer], masks[floor_layer]);
         let mut emissive = RIM_GLOW * rim;
         if lava {
-            let core_m = edge_mask(&core, dir);
-            let hot_m = masks[n - 5];
-            emissive += core_m * (0.8 + 0.8 * hot_m);
+            emissive += masks[core_layer] * (0.8 + 0.8 * masks[hot_layer]);
         }
         Paint {
             under: under * shade,
