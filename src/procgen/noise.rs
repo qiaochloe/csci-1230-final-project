@@ -40,6 +40,13 @@ impl Rng {
     pub fn pick<T: Copy>(&mut self, list: &[T]) -> T {
         list[self.below(list.len())]
     }
+
+    /// One of the `k` items in `list` with the largest `dist`
+    pub fn pick_far<T: Copy>(&mut self, list: &[T], k: usize, dist: impl Fn(T) -> f32) -> T {
+        let mut sorted = list.to_vec();
+        sorted.sort_by(|&a, &b| dist(b).total_cmp(&dist(a)));
+        sorted[self.below(k)]
+    }
 }
 
 /// Hashes a lattice corner and a seed into 32 random bits

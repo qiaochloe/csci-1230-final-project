@@ -1,3 +1,7 @@
+use std::ops::RangeInclusive;
+
+use egui::emath::Numeric;
+
 use crate::procgen::asteroid::AsteroidParams;
 use crate::procgen::place::PropParams;
 use crate::procgen::theme::Theme;
@@ -34,8 +38,31 @@ impl MainWindow {
 
     pub fn ui(&mut self, ui: &mut egui::Ui, settings: &mut Settings) -> UiResult {
         let mut actions = Vec::new();
-        let mut settings_changed = false;
+        self.buttons(ui, &mut actions);
 
+        // Each section folds under its heading so the sidebar stays short.
+        // Shape and structure changes regenerate right away so the sliders
+        // feel live
+        let mut settings_changed = false;
+        let mut regenerate = Form::section(ui, "Asteroid", true, |f| {
+            // Spin only changes the view, so it does not regenerate
+            settings_changed |= f.ui.checkbox(&mut settings.spin, "Spin").changed();
+            self.asteroid_controls(f);
+        });
+        regenerate |= Form::section(ui, "Structures", true, |f| self.structure_controls(f));
+        if regenerate {
+            actions.push(UiAction::Generate(self.seed, self.asteroid, self.props));
+        }
+        settings_changed |= Self::render_controls(ui, settings);
+
+        UiResult {
+            actions,
+            settings_changed,
+        }
+    }
+
+    /// Generate, the seed, Reset Camera and Save Image
+    fn buttons(&mut self, ui: &mut egui::Ui, actions: &mut Vec<UiAction>) {
         ui.horizontal(|ui| {
             // A new seed or a Generate click rolls the sliders from the seed
             let mut roll = ui.button("Generate").clicked();
@@ -53,225 +80,196 @@ impl MainWindow {
         if ui.button("Save Image").clicked() {
             actions.push(UiAction::SaveImage(self.seed));
         }
+    }
 
-        // Each section folds under its heading so the sidebar stays short
-        section(ui, "Asteroid", true, |ui| {
-            if ui.checkbox(&mut settings.spin, "Spin").changed() {
-                settings_changed = true;
-            }
-            let a = &mut self.asteroid;
-            let mut changed = false;
-            changed |= ui
-                .add(egui::Slider::new(&mut a.lobes, 1..=4).text("Lobes"))
-                .changed();
-            changed |= ui
-                .add(egui::Slider::new(&mut a.lobe_blend, 0.0..=0.6).text("Lobe Blend"))
-                .changed();
-            changed |= ui
-                .add(egui::Slider::new(&mut a.elongation, 1.0..=2.0).text("Elongation"))
-                .changed();
-            changed |= ui.checkbox(&mut a.shelf, "Shelf").changed();
-            changed |= ui.checkbox(&mut a.slab, "Slab").changed();
-            changed |= ui
-                .add(egui::Slider::new(&mut a.terrace_steps, 0..=4).text("Terrace Steps"))
-                .changed();
-            changed |= ui
-                .add(egui::Slider::new(&mut a.terrace_depth, 0.0..=0.2).text("Terrace Depth"))
-                .changed();
-            changed |= ui
-                .add(egui::Slider::new(&mut a.craters, 0..=5).text("Craters"))
-                .changed();
-            changed |= ui
-                .add(egui::Slider::new(&mut a.crater_size, 0.1..=0.5).text("Crater Size"))
-                .changed();
-            changed |= ui
-                .add(egui::Slider::new(&mut a.crater_depth, 0.0..=0.3).text("Crater Depth"))
-                .changed();
-            changed |= ui
-                .add(egui::Slider::new(&mut a.spots, 0..=30).text("Spots"))
-                .changed();
-            changed |= ui
-                .add(egui::Slider::new(&mut a.knobs, 0..=20).text("Knobs"))
-                .changed();
-            changed |= ui
-                .add(egui::Slider::new(&mut a.crust, 0.0..=0.1).text("Crust"))
-                .changed();
-            changed |= ui
-                .add(egui::Slider::new(&mut a.crust_holes, 0.0..=1.0).text("Crust Holes"))
-                .changed();
-            changed |= ui.checkbox(&mut a.lava, "Lava Core").changed();
-            changed |= ui
-                .add(egui::Slider::new(&mut a.brim, 0.0..=0.3).text("Brim"))
-                .changed();
-            changed |= ui
-                .add(egui::Slider::new(&mut a.noise, 0.0..=0.1).text("Noise"))
-                .changed();
-            // Regenerate right away so the sliders feel live
-            if changed {
-                actions.push(UiAction::Generate(self.seed, *a, self.props));
-            }
-        });
+    /// Shape controls
+    fn asteroid_controls(&mut self, f: &mut Form) {
+        let a = &mut self.asteroid;
+        f.slider("Lobes", &mut a.lobes, 1..=4);
+        f.slider("Lobe Blend", &mut a.lobe_blend, 0.0..=0.6);
+        f.slider("Elongation", &mut a.elongation, 1.0..=2.0);
+        f.check("Shelf", &mut a.shelf);
+        f.check("Slab", &mut a.slab);
+        f.slider("Terrace Steps", &mut a.terrace_steps, 0..=4);
+        f.slider("Terrace Depth", &mut a.terrace_depth, 0.0..=0.2);
+        f.slider("Craters", &mut a.craters, 0..=5);
+        f.slider("Crater Size", &mut a.crater_size, 0.1..=0.5);
+        f.slider("Crater Depth", &mut a.crater_depth, 0.0..=0.3);
+        f.slider("Spots", &mut a.spots, 0..=30);
+        f.slider("Knobs", &mut a.knobs, 0..=20);
+        f.slider("Crust", &mut a.crust, 0.0..=0.1);
+        f.slider("Crust Holes", &mut a.crust_holes, 0.0..=1.0);
+        f.check("Lava Core", &mut a.lava);
+        f.slider("Brim", &mut a.brim, 0.0..=0.3);
+        f.slider("Noise", &mut a.noise, 0.0..=0.1);
+    }
 
-        section(ui, "Structures", true, |ui| {
-            let p = &mut self.props;
-            let mut theme_changed = false;
-            egui::ComboBox::from_label("Theme")
-                .selected_text(p.theme.name())
-                .show_ui(ui, |ui| {
-                    for theme in Theme::ALL {
-                        theme_changed |= ui
-                            .selectable_value(&mut p.theme, theme, theme.name())
-                            .changed();
-                    }
-                });
-            // The theme also decides the rock colors and the lava core
-            if theme_changed {
-                self.asteroid = AsteroidParams::random(self.seed, p.theme);
-            }
-            let mut changed = theme_changed;
-            changed |= ui
-                .add(egui::Slider::new(&mut p.density, 0.0..=1.0).text("Density"))
-                .changed();
-            changed |= ui.checkbox(&mut p.pipes, "Pipes").changed();
-            changed |= ui.checkbox(&mut p.patches, "Resource Patches").changed();
-            if changed {
-                actions.push(UiAction::Generate(self.seed, self.asteroid, *p));
-            }
-        });
+    /// Theme and structure controls
+    fn structure_controls(&mut self, f: &mut Form) {
+        let p = &mut self.props;
+        // The theme also decides the rock colors and the lava core
+        if f.choice("Theme", &mut p.theme, &Theme::ALL, |t| t.name().to_string()) {
+            self.asteroid = AsteroidParams::random(self.seed, p.theme);
+        }
+        f.slider("Density", &mut p.density, 0.0..=1.0);
+        f.check("Pipes", &mut p.pipes);
+        f.check("Resource Patches", &mut p.patches);
+    }
 
-        section(ui, "Camera", true, |ui| {
-            ui.label("Near Plane:");
-            settings_changed |= ui
-                .add(egui::Slider::new(&mut settings.near_plane, 0.01..=10.0))
-                .changed();
-            ui.label("Far Plane:");
-            settings_changed |= ui
-                .add(egui::Slider::new(&mut settings.far_plane, 10.0..=100.0))
-                .changed();
+    /// Camera, debug view and post-processing controls. Returns whether any
+    /// changed
+    fn render_controls(ui: &mut egui::Ui, settings: &mut Settings) -> bool {
+        let mut changed = Form::section(ui, "Camera", true, |f| {
+            f.titled("Near Plane:", &mut settings.near_plane, 0.01..=10.0);
+            f.titled("Far Plane:", &mut settings.far_plane, 10.0..=100.0);
         });
 
         let post = &mut settings.post;
         ui.separator();
-        egui::ComboBox::from_label("View")
-            .selected_text(format!("{:?}", post.view_mode))
-            .show_ui(ui, |ui| {
-                for mode in [
-                    ViewMode::Color,
-                    ViewMode::Depth,
-                    ViewMode::Normals,
-                    ViewMode::Edges,
-                    ViewMode::Bloom,
-                ] {
-                    settings_changed |= ui
-                        .selectable_value(&mut post.view_mode, mode, format!("{mode:?}"))
-                        .changed();
-                }
-            });
-
-        section(ui, "Outlines", false, |ui| {
-            settings_changed |= ui.checkbox(&mut post.outline.enabled, "Enabled").changed();
-            ui.label("Thickness:");
-            settings_changed |= ui
-                .add(egui::Slider::new(&mut post.outline.thickness, 0.5..=4.0))
-                .changed();
-            ui.label("Normal Threshold:");
-            settings_changed |= ui
-                .add(
-                    egui::Slider::new(&mut post.outline.normal_threshold, 0.05..=2.0)
-                        .logarithmic(true),
-                )
-                .changed();
-            ui.label("Lighten:");
-            settings_changed |= ui
-                .add(egui::Slider::new(&mut post.outline.lighten, 0.0..=1.0))
-                .changed();
+        changed |= Form::new(ui).choice("View", &mut post.view_mode, &ViewMode::ALL, |m| {
+            format!("{m:?}")
         });
 
-        section(ui, "Stars", false, |ui| {
-            settings_changed |= ui.checkbox(&mut post.stars.enabled, "Enabled").changed();
-            ui.label("Density:");
-            settings_changed |= ui
-                .add(egui::Slider::new(&mut post.stars.density, 0.0..=1.0))
-                .changed();
+        changed |= Form::section(ui, "Outlines", false, |f| {
+            let o = &mut post.outline;
+            f.check("Enabled", &mut o.enabled);
+            f.titled("Thickness:", &mut o.thickness, 0.5..=4.0);
+            f.titled_log("Normal Threshold:", &mut o.normal_threshold, 0.05..=2.0);
+            f.titled("Lighten:", &mut o.lighten, 0.0..=1.0);
         });
 
-        section(ui, "Bloom", false, |ui| {
-            settings_changed |= ui.checkbox(&mut post.bloom.enabled, "Enabled").changed();
-            ui.label("Threshold:");
-            settings_changed |= ui
-                .add(egui::Slider::new(&mut post.bloom.threshold, 0.1..=8.0).logarithmic(true))
-                .changed();
-            ui.label("Intensity:");
-            settings_changed |= ui
-                .add(egui::Slider::new(&mut post.bloom.intensity, 0.0..=2.0))
-                .changed();
+        changed |= Form::section(ui, "Stars", false, |f| {
+            f.check("Enabled", &mut post.stars.enabled);
+            f.titled("Density:", &mut post.stars.density, 0.0..=1.0);
         });
 
-        section(ui, "Tonemap", false, |ui| {
-            settings_changed |= ui.checkbox(&mut post.tonemap.enabled, "Enabled").changed();
-            ui.label("Exposure:");
-            settings_changed |= ui
-                .add(egui::Slider::new(&mut post.tonemap.exposure, 0.1..=8.0).logarithmic(true))
-                .changed();
-            settings_changed |= ui.checkbox(&mut post.tonemap.gamma, "Gamma 2.2").changed();
+        changed |= Form::section(ui, "Bloom", false, |f| {
+            f.check("Enabled", &mut post.bloom.enabled);
+            f.titled_log("Threshold:", &mut post.bloom.threshold, 0.1..=8.0);
+            f.titled("Intensity:", &mut post.bloom.intensity, 0.0..=2.0);
         });
 
-        section(ui, "Color Grading", false, |ui| {
-            settings_changed |= ui.checkbox(&mut post.grade.enabled, "Enabled").changed();
-            ui.horizontal(|ui| {
+        changed |= Form::section(ui, "Tonemap", false, |f| {
+            f.check("Enabled", &mut post.tonemap.enabled);
+            f.titled_log("Exposure:", &mut post.tonemap.exposure, 0.1..=8.0);
+            f.check("Gamma 2.2", &mut post.tonemap.gamma);
+        });
+
+        changed |= Form::section(ui, "Color Grading", false, |f| {
+            let g = &mut post.grade;
+            f.check("Enabled", &mut g.enabled);
+            f.ui.horizontal(|ui| {
                 if ui.button("Star Birbs").clicked() {
-                    post.grade.star_birbs();
-                    settings_changed = true;
+                    g.star_birbs();
+                    f.changed = true;
                 }
                 if ui.button("Reset").clicked() {
-                    post.grade.reset();
-                    settings_changed = true;
+                    g.reset();
+                    f.changed = true;
                 }
             });
-            settings_changed |= rgb_sliders(ui, "Lift:", &mut post.grade.lift, -0.5..=0.5);
-            settings_changed |= rgb_sliders(ui, "Gamma:", &mut post.grade.gamma, 0.2..=3.0);
-            settings_changed |= rgb_sliders(ui, "Gain:", &mut post.grade.gain, 0.0..=2.0);
-            ui.label("Saturation:");
-            settings_changed |= ui
-                .add(egui::Slider::new(&mut post.grade.saturation, 0.0..=2.0))
-                .changed();
-            ui.label("Contrast:");
-            settings_changed |= ui
-                .add(egui::Slider::new(&mut post.grade.contrast, 0.5..=2.0))
-                .changed();
-            ui.label("Vignette:");
-            settings_changed |= ui
-                .add(egui::Slider::new(&mut post.grade.vignette, 0.0..=1.0))
-                .changed();
+            f.rgb("Lift:", &mut g.lift, -0.5..=0.5);
+            f.rgb("Gamma:", &mut g.gamma, 0.2..=3.0);
+            f.rgb("Gain:", &mut g.gain, 0.0..=2.0);
+            f.titled("Saturation:", &mut g.saturation, 0.0..=2.0);
+            f.titled("Contrast:", &mut g.contrast, 0.5..=2.0);
+            f.titled("Vignette:", &mut g.vignette, 0.0..=1.0);
         });
 
-        UiResult {
-            actions,
-            settings_changed,
-        }
+        changed
     }
 }
 
-/// A heading that folds its contents away when clicked
-fn section(ui: &mut egui::Ui, title: &str, open: bool, add: impl FnOnce(&mut egui::Ui)) {
-    egui::CollapsingHeader::new(title)
-        .default_open(open)
-        .show(ui, add);
+/// Adds controls to a `Ui` and remembers whether any of them changed. Each
+/// control also returns whether it changed
+struct Form<'a> {
+    ui: &'a mut egui::Ui,
+    changed: bool,
 }
 
-/// One labeled slider per color channel. Returns whether any changed
-fn rgb_sliders(
-    ui: &mut egui::Ui,
-    label: &str,
-    value: &mut [f32; 3],
-    range: std::ops::RangeInclusive<f32>,
-) -> bool {
-    let mut changed = false;
-    ui.label(label);
-    for (channel, name) in value.iter_mut().zip(["R", "G", "B"]) {
-        changed |= ui
-            .add(egui::Slider::new(channel, range.clone()).text(name))
+impl<'a> Form<'a> {
+    fn new(ui: &'a mut egui::Ui) -> Self {
+        Form { ui, changed: false }
+    }
+
+    /// A heading that folds its controls away when clicked. Returns whether
+    /// any control inside changed
+    fn section(ui: &mut egui::Ui, title: &str, open: bool, add: impl FnOnce(&mut Form)) -> bool {
+        egui::CollapsingHeader::new(title)
+            .default_open(open)
+            .show(ui, |ui| {
+                let mut form = Form::new(ui);
+                add(&mut form);
+                form.changed
+            })
+            .body_returned
+            .unwrap_or(false)
+    }
+
+    /// Records whether a control changed and passes it through
+    fn track(&mut self, changed: bool) -> bool {
+        self.changed |= changed;
+        changed
+    }
+
+    /// A slider with its label on the right
+    fn slider<N: Numeric>(&mut self, label: &str, value: &mut N, range: RangeInclusive<N>) -> bool {
+        let changed = self
+            .ui
+            .add(egui::Slider::new(value, range).text(label))
             .changed();
+        self.track(changed)
     }
-    changed
+
+    /// A slider with its label on the line above
+    fn titled(&mut self, label: &str, value: &mut f32, range: RangeInclusive<f32>) -> bool {
+        self.ui.label(label);
+        let changed = self.ui.add(egui::Slider::new(value, range)).changed();
+        self.track(changed)
+    }
+
+    /// A logarithmic slider with its label on the line above
+    fn titled_log(&mut self, label: &str, value: &mut f32, range: RangeInclusive<f32>) -> bool {
+        self.ui.label(label);
+        let slider = egui::Slider::new(value, range).logarithmic(true);
+        let changed = self.ui.add(slider).changed();
+        self.track(changed)
+    }
+
+    fn check(&mut self, label: &str, value: &mut bool) -> bool {
+        let changed = self.ui.checkbox(value, label).changed();
+        self.track(changed)
+    }
+
+    /// A drop down that picks one of `options`, shown by `name`
+    fn choice<T: Copy + PartialEq>(
+        &mut self,
+        label: &str,
+        value: &mut T,
+        options: &[T],
+        name: impl Fn(T) -> String,
+    ) -> bool {
+        let mut changed = false;
+        egui::ComboBox::from_label(label)
+            .selected_text(name(*value))
+            .show_ui(self.ui, |ui| {
+                for &option in options {
+                    changed |= ui.selectable_value(value, option, name(option)).changed();
+                }
+            });
+        self.track(changed)
+    }
+
+    /// One labeled slider per color channel
+    fn rgb(&mut self, label: &str, value: &mut [f32; 3], range: RangeInclusive<f32>) -> bool {
+        self.ui.label(label);
+        let mut changed = false;
+        for (channel, name) in value.iter_mut().zip(["R", "G", "B"]) {
+            changed |= self
+                .ui
+                .add(egui::Slider::new(channel, range.clone()).text(name))
+                .changed();
+        }
+        self.track(changed)
+    }
 }

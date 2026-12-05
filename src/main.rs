@@ -142,12 +142,7 @@ impl ApplicationHandler<()> for App {
         };
 
         match event {
-            WindowEvent::CloseRequested => {
-                if let (Some(gl), Some(_)) = (&self.gl, &self.window) {
-                    self.realtime.finish(gl);
-                }
-                event_loop.exit();
-            }
+            WindowEvent::CloseRequested => self.quit(event_loop),
             WindowEvent::Resized(size) => {
                 if let (Some(surface), Some(context), Some(w), Some(h)) = (
                     &self.gl_surface,
@@ -168,10 +163,7 @@ impl ApplicationHandler<()> for App {
                     if event.state == ElementState::Pressed
                         && event.physical_key == PhysicalKey::Code(KeyCode::KeyW)
                     {
-                        if let Some(gl) = &self.gl {
-                            self.realtime.finish(gl);
-                        }
-                        event_loop.exit();
+                        self.quit(event_loop);
                     }
                     return;
                 }
@@ -222,13 +214,31 @@ impl ApplicationHandler<()> for App {
 
 impl App {
     fn redraw(&mut self) {
-        if self.window.is_none() || self.gl.is_none() {
-            return;
-        }
         // Clone the owned Arc so later &mut self calls (e.g. handling a UI
         // action) don't conflict with holding a borrow of self.gl.
-        let gl = self.gl.clone().unwrap();
+        let (Some(gl), Some(_)) = (self.gl.clone(), &self.window) else {
+            return;
+        };
+        let (output, actions, sidebar_width) = self.run_ui();
+        let (viewport_w, viewport_h) =
+            self.set_viewport(&gl, sidebar_width * output.pixels_per_point);
 
+        self.realtime.paint_gl(&gl);
+        for action in actions {
+            self.handle_ui_action(action, &gl, viewport_w, viewport_h);
+        }
+        self.paint_ui(output);
+
+        self.gl_surface
+            .as_ref()
+            .unwrap()
+            .swap_buffers(self.gl_context.as_ref().unwrap())
+            .expect("failed to swap buffers");
+    }
+
+    /// Lays out the sidebar. Returns egui's output, the actions the user
+    /// asked for, and the sidebar width in points
+    fn run_ui(&mut self) -> (egui::FullOutput, Vec<UiAction>, f32) {
         let raw_input = self
             .egui_winit_state
             .as_mut()
@@ -237,7 +247,7 @@ impl App {
 
         let mut actions = Vec::new();
         let mut sidebar_width = 0.0f32;
-        let full_output = self.egui_ctx.clone().run(raw_input, |ctx| {
+        let output = self.egui_ctx.clone().run(raw_input, |ctx| {
             let panel_response = egui::SidePanel::left("sidebar").show(ctx, |ui| {
                 // Scrolls when the sections do not fit in the window
                 egui::ScrollArea::vertical().show(ui, |ui| {
@@ -250,9 +260,13 @@ impl App {
             });
             sidebar_width = panel_response.response.rect.width();
         });
+        (output, actions, sidebar_width)
+    }
 
+    /// Centers the largest viewport with the fixed aspect ratio in the space
+    /// right of the sidebar. Returns its size in pixels
+    fn set_viewport(&self, gl: &glow::Context, sidebar_px: f32) -> (i32, i32) {
         let size = self.window.as_ref().unwrap().inner_size();
-        let sidebar_px = sidebar_width * full_output.pixels_per_point;
         let available_w = (size.width as f32 - sidebar_px).max(1.0);
         let available_h = size.height as f32;
         let (viewport_w, viewport_h) = apply_aspect_ratio(available_w, available_h, ASPECT_RATIO);
@@ -265,37 +279,35 @@ impl App {
                 viewport_h as i32,
             );
         }
+        (viewport_w as i32, viewport_h as i32)
+    }
 
-        self.realtime.paint_gl(&gl);
-
-        for action in actions {
-            self.handle_ui_action(action, &gl, viewport_w as i32, viewport_h as i32);
-        }
-
+    /// Draws the sidebar on top of the scene
+    fn paint_ui(&mut self, output: egui::FullOutput) {
+        let window = self.window.as_ref().unwrap();
         if let Some(state) = &mut self.egui_winit_state {
-            state
-                .handle_platform_output(self.window.as_ref().unwrap(), full_output.platform_output);
+            state.handle_platform_output(window, output.platform_output);
         }
-
         let clipped_primitives = self
             .egui_ctx
-            .tessellate(full_output.shapes, full_output.pixels_per_point);
-
+            .tessellate(output.shapes, output.pixels_per_point);
         if let Some(painter) = &mut self.egui_painter {
-            let size = self.window.as_ref().unwrap().inner_size();
+            let size = window.inner_size();
             painter.paint_and_update_textures(
                 [size.width, size.height],
-                full_output.pixels_per_point,
+                output.pixels_per_point,
                 &clipped_primitives,
-                &full_output.textures_delta,
+                &output.textures_delta,
             );
         }
+    }
 
-        self.gl_surface
-            .as_ref()
-            .unwrap()
-            .swap_buffers(self.gl_context.as_ref().unwrap())
-            .expect("failed to swap buffers");
+    /// Frees GPU resources and closes the app
+    fn quit(&mut self, event_loop: &ActiveEventLoop) {
+        if let Some(gl) = &self.gl {
+            self.realtime.finish(gl);
+        }
+        event_loop.exit();
     }
 }
 

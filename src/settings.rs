@@ -13,6 +13,16 @@ pub enum ViewMode {
     Bloom = 4,
 }
 
+impl ViewMode {
+    pub const ALL: [ViewMode; 5] = [
+        ViewMode::Color,
+        ViewMode::Depth,
+        ViewMode::Normals,
+        ViewMode::Edges,
+        ViewMode::Bloom,
+    ];
+}
+
 /// Settings for each post-processing pass, plus the debug view
 #[derive(Clone, Copy, Default)]
 pub struct PostSettings {

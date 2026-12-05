@@ -1,9 +1,12 @@
 pub mod asteroid;
 pub mod mesh;
 pub mod noise;
+pub mod palette;
+pub mod pipes;
 pub mod place;
 pub mod props;
 pub mod shapes;
+pub mod smooth;
 pub mod sphere;
 pub mod theme;
 
@@ -12,8 +15,10 @@ use glam::{Mat4, Vec3};
 use asteroid::{AsteroidParams, AsteroidShape};
 use mesh::{Instance, Mesh};
 use noise::Rng;
+use palette::Palette;
+use pipes::Pipes;
 use place::PropParams;
-use props::{Kind, Palette};
+use props::Kind;
 
 /// Everything the CPU builds for one seed, ready to upload
 pub struct Generated {
@@ -45,11 +50,11 @@ pub fn generate(seed: u64, params: &AsteroidParams, prop_params: &PropParams) ->
             })
             .collect();
         if !instances.is_empty() {
-            props.push((props::build(kind, &palette, &mut rng), instances));
+            props.push((palette.build(kind, &mut rng), instances));
         }
     }
     if prop_params.pipes {
-        let pipes = place::pipes(&shape, &sites, palette.pipe, palette.accent);
+        let pipes = Pipes::build(&shape, &sites, palette.pipe, palette.accent);
         props.push((pipes, vec![Instance::plain(Mat4::IDENTITY)]));
     }
 

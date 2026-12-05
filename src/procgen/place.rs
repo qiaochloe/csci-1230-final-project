@@ -1,17 +1,15 @@
 //! Places props on the asteroid in layers. Heroes go on lobe tips, then
 //! resource patches, then clusters around hubs, then solar honeycombs, then
-//! more buildings grown off the existing ones. Pipes join them in a tree
+//! more buildings grown off the existing ones
 
 use std::f32::consts::TAU;
 
 use glam::{Mat4, Quat, Vec3};
 
 use super::asteroid::AsteroidShape;
-use super::mesh::Mesh;
 use super::noise::Rng;
 use super::props::Kind;
-use super::shapes::{ball, capsule_disc, sweep};
-use super::sphere::{angle_between, around, fibonacci, slerp};
+use super::sphere::{angle_between, around, fibonacci};
 use super::theme::{Recipe, Theme};
 
 /// Ground under a footprint that bends more than this many degrees beyond
@@ -31,23 +29,11 @@ const SOLAR_SCALE: f32 = 0.35;
 /// World size of the extractor at the center of a resource patch
 const PATCH_EXTRACTOR: f32 = 0.45;
 
-/// Pipe tube radius in world units
-const PIPE_RADIUS: f32 = 0.12;
-
-/// Pipes longer than this angle in radians are left out so they stay local
-const MAX_PIPE_ANGLE: f32 = 0.9;
-
-/// Pipes between two hubs may run longer, so clusters join into one network
-const HUB_PIPE_ANGLE: f32 = 1.5;
-
 /// Smallest angle between two spread thrusters, so they ring the body
 const THRUSTER_SPREAD: f32 = 0.9;
 
 /// Density above which some themes cover the body in thrusters
 const SPIKY_DENSITY: f32 = 0.7;
-
-/// Glow of the fairy lights along pipes
-const PIPE_LIGHT_GLOW: f32 = 2.5;
 
 /// Structure controls shown in the sidebar
 #[derive(Clone, Copy, PartialEq)]
@@ -96,7 +82,79 @@ struct Placer<'a> {
     sites: Vec<Site>,
 }
 
-impl Placer<'_> {
+impl<'a> Placer<'a> {
+    fn new(shape: &'a AsteroidShape, seed: u64) -> Self {
+        Placer {
+            shape,
+            rng: Rng::new(seed),
+            occupied: Vec::new(),
+            sites: Vec::new(),
+        }
+    }
+
+    /// Runs every layer in order and returns the resource patches to paint
+    fn populate(&mut self, params: &PropParams) -> Vec<(Vec3, f32)> {
+        let mut patches = Vec::new();
+        let d = params.density.clamp(0.0, 1.0);
+        let recipe = params.theme.recipe();
+        let thrusters = self.roll(recipe.thrusters);
+        self.heroes(&recipe, thrusters, d);
+        if params.patches {
+            // Dense rocks get one more patch unless the theme has none
+            let bonus = recipe.patches.1 > 0 && d > 0.6;
+            let n = self.roll(recipe.patches) as usize + bonus as usize;
+            self.patches(&mut patches, n, recipe.grid);
+        }
+        let clusters = (recipe.hubs * (1.0 + d * 3.0)).round() as usize;
+        let lo = 1 + (d * 2.0) as u32;
+        self.clusters(clusters, (lo, lo + 3));
+        self.solar((recipe.solar * (1.0 + d * 2.0)).round() as usize);
+        let plants = self.roll(recipe.plants) as f32 * (0.5 + d);
+        self.plants(plants.round() as usize);
+        self.grow((recipe.grow * d * d * 60.0) as usize, recipe.grow_kinds);
+        patches
+    }
+
+    /// Grows `extra` more props off existing buildings so they stay
+    /// clustered
+    fn grow(&mut self, extra: usize, kinds: &[Kind]) {
+        let mut tries = 0;
+        let mut grown = 0;
+        while grown < extra && tries < extra * 6 {
+            tries += 1;
+            let buildings: Vec<usize> = (0..self.sites.len())
+                .filter(|&i| !self.sites[i].kind.is_piece())
+                .collect();
+            if buildings.is_empty() {
+                break;
+            }
+            let i = self.rng.pick(&buildings);
+            if self.grow_from(i, kinds) {
+                grown += 1;
+            }
+        }
+    }
+
+    /// Offsets of a hex grid out to `rings` rings, in units of the spacing
+    /// between neighbors, in the tangent plane of `frame`, with each cell's
+    /// ring distance, nearest first. Neighbors of a hexagon with a corner on
+    /// +x lie across its flat sides, at 30 degrees plus multiples of 60
+    fn hex_cells(frame: Quat, rings: i32) -> Vec<(Vec3, f32)> {
+        let a = frame * Vec3::new(30f32.to_radians().cos(), 0.0, -30f32.to_radians().sin());
+        let b = frame * Vec3::new(90f32.to_radians().cos(), 0.0, -90f32.to_radians().sin());
+        let mut cells = Vec::new();
+        for q in -rings..=rings {
+            for r in -rings..=rings {
+                let dist = ((q * q + r * r + q * r) as f32).sqrt();
+                if dist <= rings as f32 {
+                    cells.push((a * q as f32 + b * r as f32, dist));
+                }
+            }
+        }
+        cells.sort_by(|x, y| x.1.total_cmp(&y.1));
+        cells
+    }
+
     /// Angular radius covered by a prop of `kind` at world `scale`
     fn footprint(&self, kind: Kind, scale: f32, dir: Vec3) -> f32 {
         kind.footprint() * scale / self.shape.radius(dir)
@@ -362,7 +420,7 @@ impl Placer<'_> {
             let step = 2.0 * Kind::Extractor.footprint() * PATCH_EXTRACTOR * 1.04;
             let origin = self.shape.surface(center);
             let mut inner: f32 = 0.0;
-            for (offset, _) in hex_cells(frame, rings) {
+            for (offset, _) in Self::hex_cells(frame, rings) {
                 let dir = (origin + offset * step).normalize();
                 if self.try_place(Kind::Extractor, dir, PATCH_EXTRACTOR, Some(frame)) {
                     let reach = angle_between(center, dir)
@@ -478,7 +536,7 @@ impl Placer<'_> {
             let frame = self.random_frame(up);
             let step = 3f32.sqrt() * scale * 1.04;
             // Random jitter on the ring distance makes ragged honeycombs
-            let mut cells: Vec<(Vec3, f32)> = hex_cells(frame, 2)
+            let mut cells: Vec<(Vec3, f32)> = Self::hex_cells(frame, 2)
                 .into_iter()
                 .map(|(offset, dist)| (offset, dist + self.rng.range(0.0, 1.2)))
                 .collect();
@@ -501,51 +559,13 @@ impl Placer<'_> {
 
 /// Places every prop and paints resource patches onto `shape`
 pub fn place(shape: &mut AsteroidShape, params: &PropParams, seed: u64) -> Vec<Site> {
-    let mut patches = Vec::new();
-    let sites = {
-        let mut placer = Placer {
-            shape,
-            rng: Rng::new(seed),
-            occupied: Vec::new(),
-            sites: Vec::new(),
-        };
-        let d = params.density.clamp(0.0, 1.0);
-        let recipe = params.theme.recipe();
-        let thrusters = placer.roll(recipe.thrusters);
-        placer.heroes(&recipe, thrusters, d);
-        if params.patches {
-            // Dense rocks get one more patch unless the theme has none
-            let bonus = recipe.patches.1 > 0 && d > 0.6;
-            let n = placer.roll(recipe.patches) as usize + bonus as usize;
-            placer.patches(&mut patches, n, recipe.grid);
-        }
-        let clusters = (recipe.hubs * (1.0 + d * 3.0)).round() as usize;
-        let lo = 1 + (d * 2.0) as u32;
-        placer.clusters(clusters, (lo, lo + 3));
-        placer.solar((recipe.solar * (1.0 + d * 2.0)).round() as usize);
-        let plants = placer.roll(recipe.plants) as f32 * (0.5 + d);
-        placer.plants(plants.round() as usize);
-
-        // Grow more off the existing props so they stay clustered
-        let extra = (recipe.grow * d * d * 60.0) as usize;
-        let mut tries = 0;
-        let mut grown = 0;
-        while grown < extra && tries < extra * 6 {
-            tries += 1;
-            let buildings: Vec<usize> = (0..placer.sites.len())
-                .filter(|&i| !placer.sites[i].kind.is_piece())
-                .collect();
-            if buildings.is_empty() {
-                break;
-            }
-            let i = placer.rng.pick(&buildings);
-            if placer.grow_from(i, recipe.grow_kinds) {
-                grown += 1;
-            }
-        }
-        (placer.sites, placer.occupied)
-    };
-    let (mut sites, occupied) = sites;
+    let mut placer = Placer::new(shape, seed);
+    let patches = placer.populate(params);
+    let Placer {
+        mut sites,
+        occupied,
+        ..
+    } = placer;
     for (dir, angle) in patches {
         shape.add_patch(dir, angle);
     }
@@ -568,159 +588,6 @@ pub fn place(shape: &mut AsteroidShape, params: &PropParams, seed: u64) -> Vec<S
         site.transform = Mat4::from_translation(shift) * site.transform;
     }
     sites
-}
-
-/// Pipes that hug the ground and join every piped building in a tree,
-/// built as one mesh in world space. Pipes to docks and thrusters run in
-/// parallel bundles of three
-pub fn pipes(shape: &AsteroidShape, sites: &[Site], color: Vec3, collar: Vec3) -> Mesh {
-    let nodes: Vec<(Vec3, Kind)> = sites
-        .iter()
-        .filter(|s| s.kind.piped())
-        .map(|s| (s.dir, s.kind))
-        .collect();
-    let mut mesh = Mesh::default();
-    if nodes.len() < 2 {
-        return mesh;
-    }
-
-    // Kruskal's algorithm on angular distance over the pipes that can be
-    // built gives a minimum spanning forest. Long pipes and ones that would
-    // cross a crater are never candidates, so skipping them cannot split
-    // a group that another pipe could still join
-    let mut edges: Vec<(f32, usize, usize)> = Vec::new();
-    for i in 0..nodes.len() {
-        for j in i + 1..nodes.len() {
-            let d = angle_between(nodes[i].0, nodes[j].0);
-            let limit = if nodes[i].1 == Kind::Hub && nodes[j].1 == Kind::Hub {
-                HUB_PIPE_ANGLE
-            } else {
-                MAX_PIPE_ANGLE
-            };
-            if d <= limit {
-                edges.push((d, i, j));
-            }
-        }
-    }
-    edges.sort_by(|a, b| a.0.total_cmp(&b.0));
-    let mut group: Vec<usize> = (0..nodes.len()).collect();
-    for (_, i, j) in edges {
-        let (gi, gj) = (root(&mut group, i), root(&mut group, j));
-        if gi == gj {
-            continue;
-        }
-        let path = ground_path(shape, nodes[i].0, nodes[j].0, 0.0);
-        if path.iter().any(|&(d, _)| shape.blocked(d)) {
-            continue;
-        }
-        group[gi] = gj;
-        tube(&mut mesh, &path, color, collar);
-        if nodes[i].1.is_hero() || nodes[j].1.is_hero() {
-            for side in [-2.5, 2.5] {
-                let path = ground_path(shape, nodes[i].0, nodes[j].0, side * PIPE_RADIUS);
-                if !path.iter().any(|&(d, _)| shape.blocked(d)) {
-                    tube(&mut mesh, &path, color, collar);
-                }
-            }
-        }
-    }
-    mesh
-}
-
-/// One pipe along `path`, with collars and small white and pink fairy
-/// lights between them, like reference 34
-fn tube(mesh: &mut Mesh, path: &[(Vec3, Vec3)], color: Vec3, collar: Vec3) {
-    let points: Vec<Vec3> = path.iter().map(|p| p.1).collect();
-    let dirs: Vec<Vec3> = path.iter().map(|p| p.0).collect();
-    sweep(
-        mesh,
-        &points,
-        &vec![PIPE_RADIUS; points.len()],
-        &dirs,
-        color,
-        0.0,
-    );
-
-    let collar_mesh = capsule_disc(
-        PIPE_RADIUS * 1.6,
-        -PIPE_RADIUS,
-        PIPE_RADIUS,
-        PIPE_RADIUS * 0.6,
-        collar,
-        0.0,
-    );
-    let lights = [
-        ball(PIPE_RADIUS * 0.4, 0.0, Vec3::ONE, PIPE_LIGHT_GLOW),
-        ball(
-            PIPE_RADIUS * 0.4,
-            0.0,
-            Vec3::new(1.0, 0.6, 0.8),
-            PIPE_LIGHT_GLOW,
-        ),
-    ];
-    // Collars and lights take turns every 6 path steps
-    for (n, k) in (6..path.len()).step_by(6).enumerate() {
-        if k + 6 >= path.len() {
-            break;
-        }
-        let (dir, p) = path[k];
-        if n % 2 == 0 {
-            let tangent = (path[k + 1].1 - path[k - 1].1).normalize();
-            let m = Mat4::from_rotation_translation(Quat::from_rotation_arc(Vec3::Y, tangent), p);
-            mesh.append(&collar_mesh, m);
-        } else {
-            let m = Mat4::from_translation(p + dir * PIPE_RADIUS);
-            mesh.append(&lights[(n / 2) % 2], m);
-        }
-    }
-}
-
-/// Points along the great circle from `a` to `b`, lifted to sit on the
-/// ground. `offset` shifts the path sideways by that world distance, for
-/// parallel pipes. Each entry is the direction and the world position
-fn ground_path(shape: &AsteroidShape, a: Vec3, b: Vec3, offset: f32) -> Vec<(Vec3, Vec3)> {
-    let theta = angle_between(a, b);
-    let steps = ((theta * 4.0 / 0.05) as usize).max(4);
-    let side = a.cross(b).normalize_or_zero();
-    (0..=steps)
-        .map(|i| {
-            let t = i as f32 / steps as f32;
-            let dir = slerp(a, b, theta, t);
-            let dir = (dir + side * offset / shape.radius(dir)).normalize();
-            let up = shape.normal(dir);
-            (dir, shape.surface(dir) + up * PIPE_RADIUS * 0.5)
-        })
-        .collect()
-}
-
-/// The group that node `i` belongs to, for union find
-fn root(group: &mut [usize], i: usize) -> usize {
-    let mut i = i;
-    while group[i] != i {
-        group[i] = group[group[i]];
-        i = group[i];
-    }
-    i
-}
-
-/// Offsets of a hex grid out to `rings` rings, in units of the spacing
-/// between neighbors, in the tangent plane of `frame`, with each cell's
-/// ring distance, nearest first. Neighbors of a hexagon with a corner on
-/// +x lie across its flat sides, at 30 degrees plus multiples of 60
-fn hex_cells(frame: Quat, rings: i32) -> Vec<(Vec3, f32)> {
-    let a = frame * Vec3::new(30f32.to_radians().cos(), 0.0, -30f32.to_radians().sin());
-    let b = frame * Vec3::new(90f32.to_radians().cos(), 0.0, -90f32.to_radians().sin());
-    let mut cells = Vec::new();
-    for q in -rings..=rings {
-        for r in -rings..=rings {
-            let dist = ((q * q + r * r + q * r) as f32).sqrt();
-            if dist <= rings as f32 {
-                cells.push((a * q as f32 + b * r as f32, dist));
-            }
-        }
-    }
-    cells.sort_by(|x, y| x.1.total_cmp(&y.1));
-    cells
 }
 
 #[cfg(test)]
@@ -842,19 +709,5 @@ mod tests {
                 }
             }
         }
-    }
-
-    #[test]
-    fn pipe_faces_point_outward() {
-        let (shape, sites) = placed(4);
-        let mesh = pipes(&shape, &sites, Vec3::ONE, Vec3::ONE);
-        assert!(!mesh.indices.is_empty());
-        let ok = mesh.indices.chunks_exact(3).all(|t| {
-            let [a, b, c] = [t[0], t[1], t[2]].map(|i| i as usize);
-            let face = (mesh.positions[b] - mesh.positions[a])
-                .cross(mesh.positions[c] - mesh.positions[a]);
-            face.length() < 1e-9 || face.dot(mesh.normals[a]) > 0.0
-        });
-        assert!(ok);
     }
 }

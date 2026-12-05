@@ -95,6 +95,22 @@ impl Mesh {
         self.indices
             .extend(other.indices.iter().map(|&index| index + offset));
     }
+
+    /// Appends `parts` into one mesh, all in place
+    pub fn merge(parts: impl IntoIterator<Item = Mesh>) -> Mesh {
+        let mut mesh = Mesh::default();
+        for part in parts {
+            mesh.append(&part, Mat4::IDENTITY);
+        }
+        mesh
+    }
+
+    /// A copy of this mesh moved by `transform`
+    pub fn transformed(&self, transform: Mat4) -> Mesh {
+        let mut mesh = Mesh::default();
+        mesh.append(self, transform);
+        mesh
+    }
 }
 
 #[cfg(test)]
