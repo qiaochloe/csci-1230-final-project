@@ -65,6 +65,11 @@ impl Mesh {
         index
     }
 
+    /// Adds two triangles joining four existing vertices in order
+    pub fn push_quad(&mut self, a: u32, b: u32, c: u32, d: u32) {
+        self.indices.extend_from_slice(&[a, b, c, a, c, d]);
+    }
+
     /// Copies `other` into this mesh, moved by `transform`
     pub fn append(&mut self, other: &Mesh, transform: Mat4) {
         let offset = self.positions.len() as u32;

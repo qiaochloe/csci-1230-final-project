@@ -7,6 +7,9 @@ use glam::{Mat4, Quat, Vec2, Vec3};
 
 use super::mesh::Mesh;
 
+/// Emissive strength that passes the bloom threshold
+pub const GLOW: f32 = 3.0;
+
 /// One profile point. `p` is (radius, height) and `n` is the outward
 /// normal in the same plane
 #[derive(Clone, Copy)]
@@ -93,14 +96,7 @@ impl Profile {
                     for (pos, normal) in quad {
                         mesh.push_vertex(pos, normal, *color, *emissive);
                     }
-                    mesh.indices.extend_from_slice(&[
-                        base,
-                        base + 1,
-                        base + 2,
-                        base,
-                        base + 2,
-                        base + 3,
-                    ]);
+                    mesh.push_quad(base, base + 1, base + 2, base + 3);
                 }
             }
         }
@@ -190,7 +186,7 @@ pub fn funnel(r0: f32, r1: f32, y0: f32, y1: f32, color: Vec3, glow: Vec3) -> Me
                 Vec2::new(r0 * 0.85, y0 + 0.25 * (y1 - y0)),
                 Vec2::new(0.0, y0 + 0.25 * (y1 - y0)),
                 glow,
-                3.0,
+                GLOW,
             )
             .lathe(ROUND, false),
         Mat4::IDENTITY,
@@ -297,7 +293,7 @@ pub fn sweep(
             let b = base + i * SIDES + k1;
             let c = base + (i + 1) * SIDES + k1;
             let d = base + (i + 1) * SIDES + k;
-            mesh.indices.extend_from_slice(&[a, b, c, a, c, d]);
+            mesh.push_quad(a, b, c, d);
         }
     }
 }

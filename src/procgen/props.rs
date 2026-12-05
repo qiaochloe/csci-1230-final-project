@@ -3,23 +3,26 @@
 //! footprint of radius about 1. A dark skirt sinks below y = 0 so the
 //! building never floats on curved ground
 
-use std::f32::consts::{FRAC_PI_2, TAU};
+use std::f32::consts::{FRAC_PI_2, FRAC_PI_3, TAU};
 
 use glam::{Mat4, Quat, Vec2, Vec3};
 
 use super::mesh::Mesh;
 use super::noise::Rng;
 use super::shapes::{
-    Profile, ROUND, ball, capsule_disc, dashes, dome, funnel, gem, hex_prism, prism,
+    GLOW, Profile, ROUND, ball, capsule_disc, dashes, dome, funnel, gem, hex_prism, prism,
     rounded_cylinder, sweep, torus, windows,
 };
 use super::sphere::GOLDEN_ANGLE;
 
-/// Emissive strength that passes the bloom threshold
-const GLOW: f32 = 3.0;
-
 /// How far the skirt reaches below the ground
 const SKIRT: f32 = -0.6;
+
+/// The base every building stands on, reaching below the ground so it
+/// never floats over a dip
+fn skirt(p: &Palette, r: f32, top: f32, bevel: f32) -> Mesh {
+    rounded_cylinder(r, SKIRT, top, bevel, p.skirt, 0.0)
+}
 
 /// Warm yellow for building windows, like the lit windows in the
 /// references
@@ -144,14 +147,8 @@ impl Kind {
 
     /// A piece type that contrasts with the rock, rolled per patch
     pub fn random_piece(rng: &mut Rng, rock: Vec3) -> Kind {
-        let mut pieces = Kind::PIECES;
-        pieces.sort_by(|a, b| {
-            b.piece_color()
-                .distance(rock)
-                .total_cmp(&a.piece_color().distance(rock))
-        });
         // Any of the three farthest, so patches on one rock can differ
-        pieces[rng.below(3)]
+        pick_far(rng, &Kind::PIECES, 3, |k| k.piece_color().distance(rock))
     }
 }
 
@@ -279,9 +276,7 @@ impl Palette {
         // Pipes and plants are one of the two farthest from the rock so they
         // never blend into it
         let pipe = farthest(&PIPES, rock, rng);
-        let mut floras = FLORAS;
-        floras.sort_by(|a, b| b.leaf.distance(rock).total_cmp(&a.leaf.distance(rock)));
-        let flora = floras[rng.below(2)];
+        let flora = pick_far(rng, &FLORAS, 2, |f| f.leaf.distance(rock));
         Palette {
             body,
             skirt: METAL,
@@ -296,9 +291,14 @@ impl Palette {
 
 /// One of the two colors in `list` farthest from `from`
 fn farthest(list: &[Vec3], from: Vec3, rng: &mut Rng) -> Vec3 {
+    pick_far(rng, list, 2, |c| c.distance(from))
+}
+
+/// One of the `k` items in `list` with the largest `dist`
+fn pick_far<T: Copy>(rng: &mut Rng, list: &[T], k: usize, dist: impl Fn(T) -> f32) -> T {
     let mut sorted = list.to_vec();
-    sorted.sort_by(|a, b| b.distance(from).total_cmp(&a.distance(from)));
-    sorted[rng.below(2)]
+    sorted.sort_by(|&a, &b| dist(b).total_cmp(&dist(a)));
+    sorted[rng.below(k)]
 }
 
 pub fn build(kind: Kind, p: &Palette, rng: &mut Rng) -> Mesh {
@@ -345,7 +345,7 @@ fn moved(mesh: Mesh, m: Mat4) -> Mesh {
 fn dock(p: &Palette, rng: &mut Rng) -> Mesh {
     let h = rng.range(0.2, 0.26);
     merge([
-        rounded_cylinder(1.0, SKIRT, 0.1, 0.05, p.skirt, 0.0),
+        skirt(p, 1.0, 0.1, 0.05),
         capsule_disc(1.0, 0.04, h, 0.08, p.body, 0.0),
         torus(1.0, 0.035, 0.12, p.glow, GLOW),
         torus(0.88, 0.045, h, p.accent, 0.0),
@@ -369,7 +369,7 @@ fn rocket(p: &Palette) -> Mesh {
     ]);
     let fin = capsule_disc(1.0, -0.5, 0.5, 0.3, p.accent, 0.0);
     for i in 0..3 {
-        let a = i as f32 * std::f32::consts::TAU / 3.0;
+        let a = i as f32 * TAU / 3.0;
         let m = Mat4::from_rotation_y(a)
             * Mat4::from_translation(Vec3::new(0.14, 0.18, 0.0))
             * Mat4::from_scale(Vec3::new(0.1, 0.16, 0.02));
@@ -382,7 +382,7 @@ fn rocket(p: &Palette) -> Mesh {
 fn thruster(p: &Palette, rng: &mut Rng) -> Mesh {
     let top = rng.range(1.4, 1.8);
     merge([
-        rounded_cylinder(0.65, SKIRT, 0.2, 0.05, p.skirt, 0.0),
+        skirt(p, 0.65, 0.2, 0.05),
         capsule_disc(0.7, 0.1, 0.5, 0.14, p.body, 0.0),
         torus(0.71, 0.06, 0.3, p.accent, 0.0),
         rounded_cylinder(0.36, 0.45, 0.85, 0.05, p.body, 0.0),
@@ -402,7 +402,7 @@ fn hub(p: &Palette, rng: &mut Rng) -> Mesh {
         .map(|i| windows(r, 0.8 + 0.28 * i as f32, 6, 0.05, 0.07, WINDOW, GLOW))
         .collect();
     parts.extend([
-        rounded_cylinder(1.0, SKIRT, 0.12, 0.05, p.skirt, 0.0),
+        skirt(p, 1.0, 0.12, 0.05),
         capsule_disc(1.0, 0.08, 0.32, 0.1, p.body, 0.0),
         torus(0.99, 0.04, 0.2, p.glow, GLOW),
         torus(0.72, 0.05, 0.32, p.accent, 0.0),
@@ -417,7 +417,7 @@ fn hub(p: &Palette, rng: &mut Rng) -> Mesh {
 
 /// Two or three stacked cylinders with bands and an antenna
 fn silo(p: &Palette, rng: &mut Rng) -> Mesh {
-    let mut parts = vec![rounded_cylinder(0.7, SKIRT, 0.1, 0.05, p.skirt, 0.0)];
+    let mut parts = vec![skirt(p, 0.7, 0.1, 0.05)];
     let mut y = 0.04;
     let mut r = 0.7;
     let stacks = 2 + rng.below(2);
@@ -462,7 +462,7 @@ fn tank(p: &Palette, rng: &mut Rng) -> Mesh {
     let r = rng.range(0.55, 0.7);
     let h = rng.range(1.3, 1.9);
     merge([
-        rounded_cylinder(0.9, SKIRT, 0.08, 0.05, p.skirt, 0.0),
+        skirt(p, 0.9, 0.08, 0.05),
         capsule_disc(0.9, 0.02, 0.16, 0.06, p.body, 0.0),
         capsule_disc(r, 0.12, 0.12 + h, r * 0.9, p.accent, 0.0),
         torus(r, 0.05, 0.12 + h * 0.5, p.body, 0.0),
@@ -483,7 +483,7 @@ fn extractor(p: &Palette, rng: &mut Rng) -> Mesh {
     let stand = Mat4::from_translation(Vec3::Y * center)
         * Mat4::from_quat(Quat::from_rotation_x(FRAC_PI_2));
     merge([
-        rounded_cylinder(0.6, SKIRT, 0.1, 0.05, p.skirt, 0.0),
+        skirt(p, 0.6, 0.1, 0.05),
         rounded_cylinder(0.55, 0.04, 0.5, 0.12, p.body, 0.0),
         torus(0.56, 0.045, 0.3, p.accent, 0.0),
         windows(0.55, 0.16, 8, 0.05, 0.045, WINDOW, GLOW),
@@ -500,14 +500,14 @@ fn extractor(p: &Palette, rng: &mut Rng) -> Mesh {
 fn solar(p: &Palette) -> Mesh {
     let panel = Vec3::new(0.6, 0.88, 1.0);
     let mut mesh = merge([
-        rounded_cylinder(0.1, SKIRT, 0.55, 0.03, p.skirt, 0.0),
+        skirt(p, 0.1, 0.55, 0.03),
         hex_prism(1.0, 0.5, 0.58, p.body, 0.0),
         hex_prism(0.9, 0.58, 0.62, panel, 0.6),
         capsule_disc(0.12, 0.58, 0.66, 0.03, p.body, 0.0),
     ]);
     let spoke = capsule_disc(1.0, -0.5, 0.5, 0.2, p.body, 0.0);
     for i in 0..3 {
-        let m = Mat4::from_rotation_y(i as f32 * std::f32::consts::FRAC_PI_3)
+        let m = Mat4::from_rotation_y(i as f32 * FRAC_PI_3)
             * Mat4::from_translation(Vec3::Y * 0.625)
             * Mat4::from_scale(Vec3::new(0.85, 0.03, 0.035));
         mesh.append(&spoke, m);
@@ -520,7 +520,7 @@ fn solar(p: &Palette) -> Mesh {
 fn jar(p: &Palette, rng: &mut Rng) -> Mesh {
     let top = rng.range(1.1, 1.4);
     let mut mesh = merge([
-        rounded_cylinder(0.6, SKIRT, 0.1, 0.05, p.skirt, 0.0),
+        skirt(p, 0.6, 0.1, 0.05),
         capsule_disc(0.6, 0.04, 0.34, 0.08, p.body, 0.0),
         torus(0.6, 0.04, 0.3, p.accent, 0.0),
         windows(0.6, 0.17, 8, 0.05, 0.045, WINDOW, GLOW),
@@ -544,7 +544,7 @@ fn jar(p: &Palette, rng: &mut Rng) -> Mesh {
 fn hatch(p: &Palette, rng: &mut Rng) -> Mesh {
     let knobs = rng.int(6, 8);
     let mut mesh = merge([
-        rounded_cylinder(1.0, SKIRT, 0.04, 0.03, p.skirt, 0.0),
+        skirt(p, 1.0, 0.04, 0.03),
         capsule_disc(1.0, 0.0, 0.2, 0.08, p.body, 0.0),
         torus(0.78, 0.05, 0.2, p.accent, 0.0),
         capsule_disc(0.62, 0.14, 0.26, 0.05, p.skirt, 0.0),
