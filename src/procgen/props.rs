@@ -309,7 +309,7 @@ pub fn build(kind: Kind, p: &Palette, rng: &mut Rng) -> Mesh {
         Kind::Hatch => hatch(p, rng),
         Kind::Pebble => dome(0.6, 0.4, 0.0, kind.piece_color(), 0.2),
         Kind::Tile => hex_prism(0.75, -0.2, 0.12, kind.piece_color(), 0.3),
-        Kind::Shard => gem(0.35, 1.5, kind.piece_color(), 0.4),
+        Kind::Shard => ore(kind.piece_color(), 0.4, rng),
         Kind::Cube => prism(4, 0.6, -0.2, 0.65, kind.piece_color(), 0.8),
         Kind::Bush => bush(p, rng),
         Kind::Berry => berry(p, rng),
@@ -700,6 +700,42 @@ fn sprig(p: &Palette) -> Mesh {
     mesh
 }
 
+/// A flat broken chunk of ore, like the green shards in reference 11 and
+/// the flakes in 18. A bottom ring sinks into the ground, an inset top
+/// ring makes the bevel and a fan closes the top. Every corner is jittered
+/// so the outline is uneven. Each facet is flat and shaded by how far it
+/// faces up, so the top stays bright and the sides fall dark like
+/// polished metal
+fn ore(color: Vec3, emissive: f32, rng: &mut Rng) -> Mesh {
+    let n = 5 + (rng.next_u64() % 3) as usize;
+    let at = |a: f32| Vec3::new(a.cos(), 0.0, -a.sin());
+    let mut bottom = Vec::new();
+    let mut top = Vec::new();
+    for i in 0..n {
+        let a = TAU * (i as f32 + rng.range(-0.3, 0.3)) / n as f32;
+        let r = rng.range(0.75, 1.0);
+        bottom.push(at(a) * r - Vec3::Y * 0.2);
+        top.push(at(a + rng.range(-0.1, 0.1)) * r * rng.range(0.55, 0.75) + Vec3::Y * rng.range(0.2, 0.3));
+    }
+    let peak = Vec3::new(rng.range(-0.15, 0.15), rng.range(0.3, 0.4), rng.range(-0.15, 0.15));
+    let mut mesh = Mesh::default();
+    let mut facet = |corners: [Vec3; 3]| {
+        let up = (corners[1] - corners[0])
+            .cross(corners[2] - corners[0])
+            .normalize_or_zero()
+            .y;
+        let shade = color * (0.45 + 0.55 * up);
+        mesh.push_flat_triangle(corners, [shade; 3], emissive);
+    };
+    for i in 0..n {
+        let j = (i + 1) % n;
+        facet([bottom[i], bottom[j], top[j]]);
+        facet([bottom[i], top[j], top[i]]);
+        facet([top[i], top[j], peak]);
+    }
+    mesh
+}
+
 /// A thick horn that curls tighter toward its tip, like references 9 and
 /// 17. It has either a row of suckers on the inside of the curl or spots
 /// all over, and sometimes a glowing knob on the tip
@@ -774,4 +810,21 @@ fn eye(p: &Palette) -> Mesh {
             Mat4::from_translation(Vec3::new(0.92 * glint.cos(), 0.1 + 0.92 * glint.sin(), 0.0)),
         ),
     ])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ore_faces_point_outward() {
+        for seed in 0..20 {
+            let mesh = ore(Vec3::ONE, 0.0, &mut Rng::new(seed));
+            let center = mesh.positions.iter().sum::<Vec3>() / mesh.positions.len() as f32;
+            for (i, tri) in mesh.indices.chunks_exact(3).enumerate() {
+                let mid = tri.iter().map(|&k| mesh.positions[k as usize]).sum::<Vec3>() / 3.0;
+                assert!(mesh.normals[tri[0] as usize].dot(mid - center) > 0.0, "facet {i}");
+            }
+        }
+    }
 }

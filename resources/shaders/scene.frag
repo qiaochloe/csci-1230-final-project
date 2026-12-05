@@ -7,6 +7,8 @@ in vec3 world_norm;
 in vec3 view_norm;
 in vec3 color;
 in float emissive;
+in vec3 paint;
+in float mask;
 
 layout(location = 0) out vec4 frag_color;
 layout(location = 1) out vec4 out_normal;
@@ -21,7 +23,12 @@ void main() {
     float n_dot_l = max(dot(normal, -normalize(sun_dir)), 0.0);
 
     // Palette colors are picked in sRGB, so convert them to linear for lighting
-    vec3 albedo = pow(color, vec3(2.2));
+    // A hard step on the mask keeps painted edges crisp. Its width follows
+    // the screen space change of the mask so the edge is still antialiased.
+    // https://iquilezles.org/articles/filterableprocedurals/
+    float w = fwidth(mask);
+    vec3 base = mix(color, paint, smoothstep(0.5 - w, 0.5 + w, mask));
+    vec3 albedo = pow(base, vec3(2.2));
 
     vec3 lit = albedo * (ambient_color + sun_color * n_dot_l);
     // Emissive glows in the surface's own color, on top of the lighting

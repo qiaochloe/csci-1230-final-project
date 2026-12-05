@@ -19,11 +19,17 @@ impl Instance {
 
 /// An indexed triangle mesh with a color and emissive strength per vertex.
 /// This is the shared format for the asteroid and every prop archetype.
+///
+/// Each vertex also has a paint color and a paint mask. The fragment shader
+/// shows the paint where the interpolated mask passes 0.5, so painted edges
+/// stay crisp inside a triangle instead of blending across it.
 #[derive(Clone, Debug, Default)]
 pub struct Mesh {
     pub positions: Vec<Vec3>,
     pub normals: Vec<Vec3>,
     pub colors: Vec<Vec3>,
+    pub paint: Vec<Vec3>,
+    pub mask: Vec<f32>,
     pub emissive: Vec<f32>,
     pub indices: Vec<u32>,
 }
@@ -47,12 +53,28 @@ impl Mesh {
         self.positions.len()
     }
 
-    /// Adds one vertex and returns its index
+    /// Adds one unpainted vertex and returns its index
     pub fn push_vertex(&mut self, pos: Vec3, normal: Vec3, color: Vec3, emissive: f32) -> u32 {
+        self.push_painted_vertex(pos, normal, color, color, 0.0, emissive)
+    }
+
+    /// Adds one vertex with `paint` over `color` where `mask` passes 0.5
+    /// and returns its index
+    pub fn push_painted_vertex(
+        &mut self,
+        pos: Vec3,
+        normal: Vec3,
+        color: Vec3,
+        paint: Vec3,
+        mask: f32,
+        emissive: f32,
+    ) -> u32 {
         let index = self.positions.len() as u32;
         self.positions.push(pos);
         self.normals.push(normal);
         self.colors.push(color);
+        self.paint.push(paint);
+        self.mask.push(mask);
         self.emissive.push(emissive);
         index
     }
@@ -88,6 +110,8 @@ impl Mesh {
                 .map(|&normal| (normal_matrix * normal).normalize_or_zero()),
         );
         self.colors.extend_from_slice(&other.colors);
+        self.paint.extend_from_slice(&other.paint);
+        self.mask.extend_from_slice(&other.mask);
         self.emissive.extend_from_slice(&other.emissive);
         self.indices
             .extend(other.indices.iter().map(|&index| index + offset));

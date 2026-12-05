@@ -33,7 +33,7 @@ use crate::utils::{
 use instanced::GpuMesh;
 use lights::LightUniforms;
 use post::PostPipeline;
-pub use post::{BloomSettings, GradeSettings, OutlineSettings, TonemapSettings};
+pub use post::{BloomSettings, GradeSettings, OutlineSettings, StarSettings, TonemapSettings};
 use shape::Shape;
 use targets::SceneTargets;
 use uniforms::{SceneUniformLocations, UniformLocations};
@@ -238,8 +238,13 @@ impl Realtime {
         params: &AsteroidParams,
         props: &PropParams,
     ) {
+        self.upload_generated(gl, procgen::generate(seed, params, props));
+    }
+
+    /// Uploads an asteroid and props already built on the CPU, so callers
+    /// can run the slow procgen step on other threads
+    pub fn upload_generated(&mut self, gl: &glow::Context, generated: procgen::Generated) {
         self.destroy_generated(gl);
-        let generated = procgen::generate(seed, params, props);
         self.background = generated.background;
 
         let mut asteroid = GpuMesh::new(gl, &generated.asteroid);

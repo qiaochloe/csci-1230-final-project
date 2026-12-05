@@ -617,17 +617,21 @@ impl AsteroidShape {
         r
     }
 
-    /// 1 on every other terrace step and 0 elsewhere, with hard edges
-    fn terrace_stripe(&self, dir: Vec3) -> f32 {
+    /// Positive on every other terrace step and negative elsewhere. Its
+    /// size is the cosine distance to the nearest riser
+    fn terrace_field(&self, dir: Vec3) -> f32 {
         let Some(terrace) = &self.terrace else {
-            return 0.0;
+            return -1.0;
         };
         let c = dir.dot(terrace.axis);
-        (0..terrace.count).fold(0.0, |w, k| {
-            let edge = terrace.start + k as f32 * terrace.spacing;
-            let step = smoothstep(edge, edge + TERRACE_RISER, c);
-            w + step * (1.0 - 2.0 * w)
-        })
+        let mut passed = 0;
+        let mut nearest = f32::INFINITY;
+        for k in 0..terrace.count {
+            let edge = terrace.start + k as f32 * terrace.spacing + 0.5 * TERRACE_RISER;
+            passed += (c > edge) as u32;
+            nearest = nearest.min((c - edge).abs());
+        }
+        if passed % 2 == 1 { nearest } else { -nearest }
     }
 
     /// Brightness of the lobe that forms the surface along `dir`. Where
@@ -712,11 +716,16 @@ impl AsteroidShape {
 
     /// Above 0 near the brim, reaching 1 on the slab itself
     fn brim_amount(&self, dir: Vec3) -> f32 {
+        1.0 - smoothstep(1.0, 2.0, self.brim_x(dir))
+    }
+
+    /// Distance from the brim plane in brim half thicknesses. Infinite
+    /// when there is no brim
+    fn brim_x(&self, dir: Vec3) -> f32 {
         if self.params.brim <= 0.0 {
-            return 0.0;
+            return f32::INFINITY;
         }
-        let x = dir.dot(self.brim_axis).abs() * self.radius(dir) / SCALE / BRIM_HALF;
-        1.0 - smoothstep(1.0, 2.0, x)
+        dir.dot(self.brim_axis).abs() * self.radius(dir) / SCALE / BRIM_HALF
     }
 
     /// Center and flat floor angular radius of every crater, largest first
@@ -790,84 +799,118 @@ impl AsteroidShape {
         });
     }
 
-    /// Rock color and emissive strength along `dir`. Crater floors take
-    /// the shadow hue, crater rims the rim color, and the core, brim,
-    /// terrace stripes and some spots the second color
-    fn color(&self, dir: Vec3) -> (Vec3, f32) {
+    /// Rock paint along `dir`. Crater floors take the shadow hue, crater
+    /// rims the rim color, and the core, brim, terrace stripes and some
+    /// spots the second color.
+    ///
+    /// Each hard edged region is a layer with a signed field that is
+    /// positive inside. Layers stack bottom to top. The vertex keeps the
+    /// topmost layer it is near as its paint, and everything under that as
+    /// its color, so the shader can cut a crisp edge between the two
+    fn paint(&self, dir: Vec3) -> Paint {
         let c = self.color;
-        let mut dark: f32 = 0.0;
-        let mut rim: f32 = 0.0;
-        for crater in &self.craters {
-            let x = crater.x(dir);
-            dark = dark.max(1.0 - smoothstep(0.9, 1.0, x));
-            // Covers the whole raised bump so the rim reads as a thick ring
-            rim = rim.max(smoothstep(0.96, 1.0, x) * (1.0 - smoothstep(1.28, 1.32, x)));
+        let crust = self.params.crust > 0.0;
+        let lava = crust && self.params.lava;
+        let floor = c.body * c.shade * 0.5;
+        // Rocks with no crust or terrace get the second color on their
+        // spots so every rock shows two tones
+        let spot_color = if !crust && self.terrace.is_none() {
+            Ink::Color(c.second)
+        } else {
+            Ink::Darken(0.8)
+        };
+
+        // The core shows through crust holes, except where the brim covers it
+        let core = |d: Vec3| (-self.crust_noise(d)).min(self.brim_x(d) - 1.5);
+        let mut layers: Vec<Layer> = Vec::new();
+        if self.terrace.is_some() {
+            layers.push(Layer::new(|d| self.terrace_field(d), Ink::Color(c.second)));
+        }
+        if crust {
+            let core_color = if lava { LAVA } else { c.second };
+            layers.push(Layer::new(core, Ink::Color(core_color)));
+            if self.params.brim > 0.0 {
+                layers.push(Layer::new(|d| 1.5 - self.brim_x(d), Ink::Color(c.second)));
+            }
+        }
+        if lava {
+            // Mottled yellow blobs on the orange base
+            let hot = move |d: Vec3| {
+                (fbm(d * 6.0, 2, self.noise_seed.wrapping_add(31)) - 0.12).min(core(d))
+            };
+            layers.push(Layer::new(hot, Ink::Color(LAVA_HOT)));
         }
         // Noise on the spot distance makes a wobbly painted outline
-        let mut spotted: f32 = 0.0;
-        for (i, spot) in self.spots.iter().enumerate() {
-            let wobble = 0.6 * fbm(dir * 14.0, 2, self.noise_seed.wrapping_add(50 + i as u32));
-            spotted = spotted.max(1.0 - smoothstep(0.95, 1.0, spot.x(dir) + wobble));
+        let spots = |d: Vec3| {
+            self.spots.iter().enumerate().fold(f32::NEG_INFINITY, |f, (i, spot)| {
+                let wobble = 0.6 * fbm(d * 14.0, 2, self.noise_seed.wrapping_add(50 + i as u32));
+                f.max((0.975 - spot.x(d) - wobble) * spot.angle)
+            })
+        };
+        layers.push(Layer::new(spots, spot_color));
+        // Resource paint stays on rock where a patch overlaps lava
+        let patches = move |d: Vec3| {
+            let f = self
+                .patches
+                .iter()
+                .fold(f32::NEG_INFINITY, |f, spot| f.max((0.95 - spot.x(d)) * spot.angle));
+            if lava { f.min(-core(d)) } else { f }
+        };
+        layers.push(Layer::new(patches, Ink::Color(c.body * 0.7)));
+        // The rim color covers the whole raised bump so it reads as a thick ring
+        let rims = |d: Vec3| {
+            self.craters.iter().fold(f32::NEG_INFINITY, |f, crater| {
+                let x = crater.x(d);
+                f.max((x - 0.98).min(1.3 - x) * crater.angle)
+            })
+        };
+        layers.push(Layer::new(rims, Ink::Color(c.rim)));
+        // Crater floors are a very dark shadow tone so the tubes read as deep holes
+        let floors = |d: Vec3| {
+            self.craters
+                .iter()
+                .fold(f32::NEG_INFINITY, |f, crater| f.max((0.95 - crater.x(d)) * crater.angle))
+        };
+        layers.push(Layer::new(floors, Ink::Color(floor)));
+
+        let masks: Vec<f32> = layers.iter().map(|layer| edge_mask(&*layer.field, dir)).collect();
+        let top = masks.iter().rposition(|&m| m > 0.0);
+
+        // Everything below the top layer, each cut hard at its edge
+        let mut under = c.body * self.lobe_tone(dir);
+        for (layer, &m) in layers.iter().zip(&masks).take(top.unwrap_or(layers.len())) {
+            if m > 0.5 {
+                under = layer.ink.over(under);
+            }
         }
-        let mut patch: f32 = 0.0;
-        for spot in &self.patches {
-            patch = patch.max(1.0 - smoothstep(0.9, 1.0, spot.x(dir)));
-        }
+        let (paint, mask) = match top {
+            Some(i) => (layers[i].ink.over(under), masks[i]),
+            None => (under, 0.0),
+        };
+
         // A soft dark ring hugs each building base
         let mut contact: f32 = 0.0;
         for pad in &self.pads {
             let x = pad.spot.x(dir);
             contact = contact.max(smoothstep(0.8, 1.0, x) * (1.0 - smoothstep(1.0, 1.35, x)));
         }
+        let shade = 1.0 - 0.3 * 0.8 * contact;
 
-        let mut body = c.body * self.lobe_tone(dir);
-        // Terrace steps alternate between the body and the second color
-        let stripe = self.terrace_stripe(dir);
-        body = body.lerp(c.second, stripe);
-        let mut emissive = 0.0;
-        let mut lava = 0.0;
-        if self.params.crust > 0.0 {
-            // The brim is crust even where it crosses a hole
-            let brim = (self.brim_amount(dir) > 0.5) as u32 as f32;
-            let core = (1.0 - self.crust_mask(dir)) * (1.0 - brim);
-            let core_color = if self.params.lava {
-                // Mottled yellow blobs on an orange base
-                let hot = smoothstep(
-                    0.1,
-                    0.14,
-                    fbm(dir * 6.0, 2, self.noise_seed.wrapping_add(31)),
-                );
-                emissive = core * (0.8 + 0.8 * hot);
-                lava = core;
-                LAVA.lerp(LAVA_HOT, hot)
-            } else {
-                c.second
-            };
-            body = body.lerp(core_color, core);
-            body = body.lerp(c.second, brim);
+        // Glow stays soft since bloom blurs it anyway
+        let n = layers.len();
+        let (rim, dark) = (masks[n - 2], masks[n - 1]);
+        let mut emissive = RIM_GLOW * rim;
+        if lava {
+            let core_m = edge_mask(&core, dir);
+            let hot_m = masks[n - 5];
+            emissive += core_m * (0.8 + 0.8 * hot_m);
         }
-
-        // Resource paint stays on rock where a patch overlaps lava
-        patch *= 1.0 - lava;
-        // Crater floors are a very dark shadow tone so the tubes read as
-        // deep holes. Spots and patches are the same hue a bit darker
-        let floor = c.body * c.shade * 0.5;
-        // Rocks with no crust or terrace get the second color on their
-        // spots so every rock shows two tones
-        let spot = if self.params.crust <= 0.0 && self.terrace.is_none() {
-            c.second
-        } else {
-            body * 0.8
-        };
-        let color = body
-            .lerp(spot, spotted)
-            .lerp(body * 0.7, patch)
-            .lerp(body * 0.7, contact * 0.8)
-            .lerp(c.rim, rim)
-            .lerp(floor, dark);
-        // A faint rim glow keeps the ring visible on the shadow side
-        let emissive = emissive * (1.0 - dark) + RIM_GLOW * rim * (1.0 - dark);
-        (color, emissive)
+        Paint {
+            under: under * shade,
+            paint: paint * shade,
+            mask,
+            emissive: emissive * (1.0 - dark),
+        }
     }
 
     /// Displaced icosphere with smooth normals and vertex colors
@@ -888,8 +931,15 @@ impl AsteroidShape {
 
         let mut mesh = Mesh::default();
         for i in 0..positions.len() {
-            let (color, emissive) = self.color(dirs[i]);
-            mesh.push_vertex(positions[i], normals[i].normalize(), color, emissive);
+            let p = self.paint(dirs[i]);
+            mesh.push_painted_vertex(
+                positions[i],
+                normals[i].normalize(),
+                p.under,
+                p.paint,
+                p.mask,
+                p.emissive,
+            );
         }
         mesh.indices = indices;
         mesh
@@ -952,6 +1002,67 @@ fn smin(a: f32, b: f32, k: f32) -> f32 {
 fn smoothstep(e0: f32, e1: f32, x: f32) -> f32 {
     let t = ((x - e0) / (e1 - e0)).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
+}
+
+/// Rock paint for one vertex. The shader shows `paint` where the
+/// interpolated `mask` passes 0.5 and `under` elsewhere
+struct Paint {
+    under: Vec3,
+    paint: Vec3,
+    mask: f32,
+    emissive: f32,
+}
+
+/// How a paint layer changes the color under it
+#[derive(Clone, Copy)]
+enum Ink {
+    Color(Vec3),
+    Darken(f32),
+}
+
+impl Ink {
+    fn over(self, under: Vec3) -> Vec3 {
+        match self {
+            Ink::Color(c) => c,
+            Ink::Darken(k) => under * k,
+        }
+    }
+}
+
+/// One hard edged paint region. `field` is positive inside
+struct Layer<'a> {
+    field: Box<dyn Fn(Vec3) -> f32 + 'a>,
+    ink: Ink,
+}
+
+impl<'a> Layer<'a> {
+    fn new(field: impl Fn(Vec3) -> f32 + 'a, ink: Ink) -> Self {
+        Layer {
+            field: Box::new(field),
+            ink,
+        }
+    }
+}
+
+/// Width in radians over which a paint mask ramps from 0 to 1. About 2.5
+/// icosphere edges, so the triangles on an edge see a linear mask and
+/// agree on which layer is on top
+const PAINT_RAMP: f32 = 0.045;
+
+/// Paint mask for a field along unit `dir`, 0.5 on the field's zero line.
+/// Dividing by the gradient turns any field into an angle from its edge, so
+/// one ramp width works for cosines, noise and crater radii alike
+fn edge_mask(field: &dyn Fn(Vec3) -> f32, dir: Vec3) -> f32 {
+    const EPS: f32 = 1e-3;
+    let f = field(dir);
+    if !f.is_finite() {
+        return if f > 0.0 { 1.0 } else { 0.0 };
+    }
+    let (t1, t2) = dir.any_orthonormal_pair();
+    let gx = (field((dir + t1 * EPS).normalize()) - f) / EPS;
+    let gy = (field((dir + t2 * EPS).normalize()) - f) / EPS;
+    let angle = f / (gx * gx + gy * gy).sqrt().max(1e-4);
+    (0.5 + angle / PAINT_RAMP).clamp(0.0, 1.0)
 }
 
 /// Uniform random unit vector

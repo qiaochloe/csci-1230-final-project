@@ -18,6 +18,7 @@ use winit::event_loop::{ActiveEventLoop, EventLoop};
 use winit::window::{WindowAttributes, WindowId};
 
 use star_birbs::ASPECT_RATIO;
+use star_birbs::procgen;
 use star_birbs::procgen::asteroid::AsteroidParams;
 use star_birbs::procgen::place::PropParams;
 use star_birbs::procgen::theme::Theme;
@@ -29,13 +30,13 @@ use star_birbs::utils::gl_window::GlWindow;
 /// Pixel size of one grid cell, in the app's aspect ratio
 const CELL_W: u32 = 640;
 const CELL_H: u32 = (CELL_W as f32 * ASPECT_RATIO) as u32;
-const COLUMNS: u32 = 6;
+const COLUMNS: u32 = 5;
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let out = std::path::PathBuf::from(args.get(1).map_or("target", |s| s.as_str()));
     let first: u64 = args.get(2).and_then(|s| s.parse().ok()).unwrap_or(1);
-    let count: u64 = args.get(3).and_then(|s| s.parse().ok()).unwrap_or(30);
+    let count: u64 = args.get(3).and_then(|s| s.parse().ok()).unwrap_or(5);
     let theme = args.get(4).map(|name| {
         *Theme::ALL
             .iter()
@@ -91,9 +92,24 @@ impl Snapshot {
         let rows = (self.seeds.len() as u32).div_ceil(COLUMNS);
         let mut grid = RgbImage::new(COLUMNS * CELL_W, rows * CELL_H);
 
-        for (i, &seed) in self.seeds.iter().enumerate() {
-            let params = AsteroidParams::random(seed);
-            realtime.generate(gl, seed, &params, &PropParams::default().with_seed(seed));
+        // Procgen is most of the time and needs no GL, so every seed builds
+        // on its own thread and only the upload and draw stay on this one
+        let generated: Vec<_> = std::thread::scope(|scope| {
+            let handles: Vec<_> = self
+                .seeds
+                .iter()
+                .map(|&seed| {
+                    scope.spawn(move || {
+                        let params = AsteroidParams::random(seed);
+                        procgen::generate(seed, &params, &PropParams::default().with_seed(seed))
+                    })
+                })
+                .collect();
+            handles.into_iter().map(|h| h.join().unwrap()).collect()
+        });
+
+        for (i, (&seed, generated)) in self.seeds.iter().zip(generated).enumerate() {
+            realtime.upload_generated(gl, generated);
             // Same path as the Save Image button
             realtime.save_viewport_image(
                 gl,

@@ -216,13 +216,6 @@ impl MainWindow {
             settings_changed |= ui
                 .add(egui::Slider::new(&mut post.outline.thickness, 0.5..=4.0))
                 .changed();
-            ui.label("Depth Threshold:");
-            settings_changed |= ui
-                .add(
-                    egui::Slider::new(&mut post.outline.depth_threshold, 0.01..=1.0)
-                        .logarithmic(true),
-                )
-                .changed();
             ui.label("Normal Threshold:");
             settings_changed |= ui
                 .add(
@@ -230,9 +223,17 @@ impl MainWindow {
                         .logarithmic(true),
                 )
                 .changed();
-            ui.label("Darken:");
+            ui.label("Lighten:");
             settings_changed |= ui
-                .add(egui::Slider::new(&mut post.outline.darken, 0.0..=1.0))
+                .add(egui::Slider::new(&mut post.outline.lighten, 0.0..=1.0))
+                .changed();
+        });
+
+        section(ui, "Stars", false, |ui| {
+            settings_changed |= ui.checkbox(&mut post.stars.enabled, "Enabled").changed();
+            ui.label("Density:");
+            settings_changed |= ui
+                .add(egui::Slider::new(&mut post.stars.density, 0.0..=1.0))
                 .changed();
         });
 

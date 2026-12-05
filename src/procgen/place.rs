@@ -514,7 +514,9 @@ pub fn place(shape: &mut AsteroidShape, params: &PropParams, seed: u64) -> Vec<S
         let thrusters = placer.roll(recipe.thrusters);
         placer.heroes(&recipe, thrusters, d);
         if params.patches {
-            let n = placer.roll(recipe.patches) as usize + (d > 0.6) as usize;
+            // Dense rocks get one more patch unless the theme has none
+            let bonus = recipe.patches.1 > 0 && d > 0.6;
+            let n = placer.roll(recipe.patches) as usize + bonus as usize;
             placer.patches(&mut patches, n, recipe.grid);
         }
         let clusters = (recipe.hubs * (1.0 + d * 3.0)).round() as usize;
@@ -808,6 +810,7 @@ mod tests {
         let pieces = |theme: Theme| Kind::PIECES.iter().map(|&k| count(theme, k)).sum::<usize>();
         assert!(pieces(Theme::Mining) > 2 * pieces(Theme::Outpost));
         assert_eq!(count(Theme::Bare, Kind::Hub), 0);
+        assert_eq!(pieces(Theme::Bare), 0);
     }
 
     #[test]

@@ -1,11 +1,11 @@
-/// Sobel edges on depth and normals, drawn as a darker shade of the surface
+/// Sobel edges on normals, drawn as a lighter lip on creases
 #[derive(Clone, Copy)]
 pub struct OutlineSettings {
     pub enabled: bool,
     pub thickness: f32,
-    pub depth_threshold: f32,
     pub normal_threshold: f32,
-    pub darken: f32,
+    /// How far a crease moves toward white, from 0 for none to 1 for white
+    pub lighten: f32,
 }
 
 impl Default for OutlineSettings {
@@ -13,9 +13,25 @@ impl Default for OutlineSettings {
         OutlineSettings {
             enabled: true,
             thickness: 1.0,
-            depth_threshold: 0.1,
             normal_threshold: 1.4,
-            darken: 0.55,
+            lighten: 0.35,
+        }
+    }
+}
+
+/// Scattered stars drawn where the background shows
+#[derive(Clone, Copy)]
+pub struct StarSettings {
+    pub enabled: bool,
+    /// Fraction of grid cells that hold a star
+    pub density: f32,
+}
+
+impl Default for StarSettings {
+    fn default() -> Self {
+        StarSettings {
+            enabled: true,
+            density: 0.35,
         }
     }
 }

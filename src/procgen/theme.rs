@@ -150,7 +150,7 @@ impl Theme {
                 hatch: 0.0,
                 thrusters: (0, 1),
                 spiky: false,
-                patches: (0, 1),
+                patches: (0, 0),
                 grid: 0.0,
                 crater_life: false,
                 hubs: 0.0,

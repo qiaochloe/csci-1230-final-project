@@ -1,4 +1,6 @@
-use crate::realtime::{BloomSettings, GradeSettings, OutlineSettings, TonemapSettings};
+use crate::realtime::{
+    BloomSettings, GradeSettings, OutlineSettings, StarSettings, TonemapSettings,
+};
 
 /// What the composite pass shows
 #[derive(Clone, Copy, Default, PartialEq, Debug)]
@@ -18,6 +20,7 @@ pub struct PostSettings {
     pub bloom: BloomSettings,
     pub tonemap: TonemapSettings,
     pub grade: GradeSettings,
+    pub stars: StarSettings,
     pub view_mode: ViewMode,
 }
 
