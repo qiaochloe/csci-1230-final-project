@@ -2,13 +2,8 @@ use std::num::NonZeroU32;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use glutin::config::ConfigTemplateBuilder;
-use glutin::context::{ContextApi, ContextAttributesBuilder, GlProfile, Version};
-use glutin::display::GetGlDisplay;
 use glutin::prelude::*;
-use glutin::surface::{SurfaceAttributesBuilder, WindowSurface};
-use glutin_winit::{DisplayBuilder, GlWindow};
-use raw_window_handle::HasWindowHandle;
+use glutin::surface::WindowSurface;
 use winit::application::ApplicationHandler;
 use winit::event::{ElementState, MouseButton, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
@@ -20,6 +15,7 @@ use star_birbs::realtime::Realtime;
 use star_birbs::settings::Settings;
 use star_birbs::ui::{MainWindow, UiAction};
 use star_birbs::utils::aspect_ratio::apply_aspect_ratio;
+use star_birbs::utils::gl_window::GlWindow;
 
 struct App {
     window: Option<Window>,
@@ -125,58 +121,12 @@ impl ApplicationHandler<()> for App {
             .with_title("Star Birbs at Brown")
             .with_inner_size(winit::dpi::LogicalSize::new(800.0, 600.0));
 
-        let template = ConfigTemplateBuilder::new();
-        let display_builder = DisplayBuilder::new().with_window_attributes(Some(window_attributes));
-
-        let (window, gl_config) = display_builder
-            .build(event_loop, template, |configs| {
-                configs
-                    .reduce(|accum, config| {
-                        if config.num_samples() > accum.num_samples() {
-                            config
-                        } else {
-                            accum
-                        }
-                    })
-                    .unwrap()
-            })
-            .expect("failed to build window/config");
-        let window = window.expect("failed to create window");
-
-        let raw_window_handle = window.window_handle().ok().map(|h| h.as_raw());
-        let gl_display = gl_config.display();
-
-        // GL 4.1 core profile, matching the C++ stencil's QSurfaceFormat
-        let context_attributes = ContextAttributesBuilder::new()
-            .with_context_api(ContextApi::OpenGl(Some(Version::new(4, 1))))
-            .with_profile(GlProfile::Core)
-            .build(raw_window_handle);
-
-        let not_current_context = unsafe {
-            gl_display
-                .create_context(&gl_config, &context_attributes)
-                .expect("failed to create GL context")
-        };
-
-        let attrs = window
-            .build_surface_attributes(SurfaceAttributesBuilder::<WindowSurface>::new())
-            .unwrap();
-        let gl_surface = unsafe {
-            gl_display
-                .create_window_surface(&gl_config, &attrs)
-                .expect("failed to create GL surface")
-        };
-
-        let gl_context = not_current_context
-            .make_current(&gl_surface)
-            .expect("failed to make GL context current");
-
-        let gl = unsafe {
-            glow::Context::from_loader_function(|s| {
-                let s = std::ffi::CString::new(s).unwrap();
-                gl_display.get_proc_address(&s) as *const _
-            })
-        };
+        let GlWindow {
+            window,
+            context: gl_context,
+            surface: gl_surface,
+            gl,
+        } = GlWindow::new(event_loop, window_attributes);
         let gl = Arc::new(gl);
 
         self.device_pixel_ratio = window.scale_factor();

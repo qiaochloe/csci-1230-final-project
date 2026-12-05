@@ -34,12 +34,16 @@ pub struct Settings {
 
 impl Settings {
     pub fn new() -> Self {
+        let mut post = PostSettings::default();
+        post.grade.enabled = true;
+        post.grade.star_birbs();
         Settings {
             shape_parameter1: 1,
             shape_parameter2: 1,
             near_plane: 1.0,
             far_plane: 1.0,
             spin: true,
+            post,
             ..Default::default()
         }
     }

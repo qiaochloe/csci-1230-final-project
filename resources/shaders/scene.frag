@@ -20,9 +20,12 @@ void main() {
     vec3 normal = normalize(world_norm);
     float n_dot_l = max(dot(normal, -normalize(sun_dir)), 0.0);
 
-    vec3 lit = color * (ambient_color + sun_color * n_dot_l);
+    // Palette colors are picked in sRGB, so convert them to linear for lighting
+    vec3 albedo = pow(color, vec3(2.2));
+
+    vec3 lit = albedo * (ambient_color + sun_color * n_dot_l);
     // Emissive glows in the surface's own color, on top of the lighting
-    lit += color * emissive;
+    lit += albedo * emissive;
 
     frag_color = vec4(lit, 1.0);
     out_normal = vec4(normalize(view_norm), 1.0);

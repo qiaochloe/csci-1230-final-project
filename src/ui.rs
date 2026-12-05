@@ -280,6 +280,10 @@ impl MainWindow {
             settings_changed |= ui
                 .add(egui::Slider::new(&mut post.grade.contrast, 0.5..=2.0))
                 .changed();
+            ui.label("Vignette:");
+            settings_changed |= ui
+                .add(egui::Slider::new(&mut post.grade.vignette, 0.0..=1.0))
+                .changed();
         });
 
         UiResult {

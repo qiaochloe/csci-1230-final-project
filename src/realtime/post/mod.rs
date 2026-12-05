@@ -99,6 +99,7 @@ impl PostPipeline {
                 p.set_vec3(gl, "gain", grade.gain);
                 p.set_f32(gl, "saturation", grade.saturation);
                 p.set_f32(gl, "contrast", grade.contrast);
+                p.set_f32(gl, "vignette", grade.vignette);
 
                 p.set_i32(gl, "view_mode", settings.view_mode as i32);
             });

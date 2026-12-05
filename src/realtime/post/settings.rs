@@ -11,11 +11,11 @@ pub struct OutlineSettings {
 impl Default for OutlineSettings {
     fn default() -> Self {
         OutlineSettings {
-            enabled: false,
+            enabled: true,
             thickness: 1.0,
             depth_threshold: 0.1,
-            normal_threshold: 1.0,
-            darken: 0.35,
+            normal_threshold: 1.4,
+            darken: 0.55,
         }
     }
 }
@@ -31,9 +31,9 @@ pub struct BloomSettings {
 impl Default for BloomSettings {
     fn default() -> Self {
         BloomSettings {
-            enabled: false,
-            threshold: 1.0,
-            intensity: 0.3,
+            enabled: true,
+            threshold: 1.5,
+            intensity: 0.4,
         }
     }
 }
@@ -49,9 +49,9 @@ pub struct TonemapSettings {
 impl Default for TonemapSettings {
     fn default() -> Self {
         TonemapSettings {
-            enabled: false,
-            exposure: 1.0,
-            gamma: false,
+            enabled: true,
+            exposure: 1.3,
+            gamma: true,
         }
     }
 }
@@ -65,6 +65,8 @@ pub struct GradeSettings {
     pub gain: [f32; 3],
     pub saturation: f32,
     pub contrast: f32,
+    /// How much the corners darken, from 0 for none to 1 for black
+    pub vignette: f32,
 }
 
 impl Default for GradeSettings {
@@ -77,6 +79,7 @@ impl Default for GradeSettings {
             gain: [1.0; 3],
             saturation: 1.0,
             contrast: 1.0,
+            vignette: 0.0,
         }
     }
 }
@@ -87,8 +90,9 @@ impl GradeSettings {
         self.lift = [0.06, 0.0, 0.14];
         self.gamma = [1.0, 0.95, 1.05];
         self.gain = [1.05, 0.98, 1.08];
-        self.saturation = 1.35;
-        self.contrast = 1.1;
+        self.saturation = 1.15;
+        self.contrast = 1.15;
+        self.vignette = 0.5;
     }
 
     /// Back to no change

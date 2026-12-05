@@ -45,6 +45,7 @@ uniform vec3 gamma;             // Bends the midtones
 uniform vec3 gain;              // Scales the highlights
 uniform float saturation;
 uniform float contrast;
+uniform float vignette;         // How much the corners darken
 
 // View mode
 // 0: Final output
@@ -112,11 +113,15 @@ vec3 grade(vec3 c) {
     c = pow(max(c, 0.0), 1.0 / gamma);
 
     // Contrast pivots around middle gray
-    c = (c - 0.5) * contrast + 0.5;
+    c = clamp((c - 0.5) * contrast + 0.5, 0.0, 1.0);
 
     // Saturation blends between the color and its luminance
     float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
-    return mix(vec3(luma), c, saturation);
+    c = mix(vec3(luma), c, saturation);
+
+    // Vignette darkens toward the corners so the asteroid sits in a glow
+    float r = length(uv - 0.5) * 1.414;
+    return c * (1.0 - vignette * smoothstep(0.3, 1.0, r));
 }
 
 void main() {

@@ -39,9 +39,9 @@ use targets::SceneTargets;
 use uniforms::{SceneUniformLocations, UniformLocations};
 
 /// Direction the sunlight travels, and the light colors for generated scenes
-const SUN_DIR: Vec3 = Vec3::new(-0.6, -0.5, -0.6);
+const SUN_DIR: Vec3 = Vec3::new(0.8, -0.5, -0.35);
 const SUN_COLOR: Vec3 = Vec3::new(1.0, 0.95, 0.9);
-const AMBIENT_COLOR: Vec3 = Vec3::new(0.25, 0.2, 0.35);
+const AMBIENT_COLOR: Vec3 = Vec3::new(0.1, 0.08, 0.2);
 
 /// How fast the generated asteroid spins about the world up axis, in
 /// radians per second
@@ -334,7 +334,8 @@ impl Realtime {
 
         // Scene pass draws into the offscreen targets
         targets.resize(gl, vw, vh);
-        targets.bind_and_clear(gl, self.background);
+        // The background is picked in sRGB like the palette, so convert it to linear
+        targets.bind_and_clear(gl, self.background.powf(2.2));
 
         unsafe {
             // Use the shader program
