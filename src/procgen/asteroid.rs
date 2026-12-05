@@ -5,6 +5,7 @@ use glam::Vec3;
 
 use super::mesh::Mesh;
 use super::noise::{Rng, fbm};
+use super::sphere::random_dir;
 use super::theme::Theme;
 
 /// Rough radius of the asteroid in world units. Lobe sizes are relative
@@ -163,8 +164,14 @@ struct Spot {
 impl Spot {
     /// Angle from the center in units of the spot radius. Below 1 is inside
     fn x(&self, dir: Vec3) -> f32 {
-        dir.dot(self.dir).clamp(-1.0, 1.0).acos() / self.angle
+        units_from(dir, self.dir, self.angle)
     }
+}
+
+/// Angle from `center` to `dir` in units of `radius`, for round areas on
+/// the surface. Both directions must be unit length
+fn units_from(dir: Vec3, center: Vec3, radius: f32) -> f32 {
+    dir.dot(center).clamp(-1.0, 1.0).acos() / radius
 }
 
 /// Shape controls shown in the sidebar. `random` rolls them from the seed,
@@ -979,7 +986,7 @@ impl Crater {
     /// Angle from the crater center in units of its radius. Below 1 is
     /// inside
     fn x(&self, dir: Vec3) -> f32 {
-        dir.dot(self.dir).clamp(-1.0, 1.0).acos() / self.angle
+        units_from(dir, self.dir, self.angle)
     }
 
     /// Where `dir` sits along the lean, from -1 on the far side to 1 on
@@ -1064,14 +1071,6 @@ fn edge_mask(field: &dyn Fn(Vec3) -> f32, dir: Vec3) -> f32 {
     let gy = (field((dir + t2 * EPS).normalize()) - f) / EPS;
     let angle = f / (gx * gx + gy * gy).sqrt().max(1e-4);
     (0.5 + angle / PAINT_RAMP).clamp(0.0, 1.0)
-}
-
-/// Uniform random unit vector
-fn random_dir(rng: &mut Rng) -> Vec3 {
-    let z = rng.range(-1.0, 1.0);
-    let phi = rng.range(0.0, TAU);
-    let ring = (1.0 - z * z).sqrt();
-    Vec3::new(ring * phi.cos(), ring * phi.sin(), z)
 }
 
 /// Unit icosphere as directions and counterclockwise triangle indices

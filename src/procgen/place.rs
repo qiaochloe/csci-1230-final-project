@@ -11,6 +11,7 @@ use super::mesh::Mesh;
 use super::noise::Rng;
 use super::props::Kind;
 use super::shapes::{ball, capsule_disc, sweep};
+use super::sphere::{angle_between, around, fibonacci, slerp};
 use super::theme::{Recipe, Theme};
 
 /// Ground under a footprint that bends more than this many degrees beyond
@@ -163,9 +164,7 @@ impl Placer<'_> {
 
     /// A direction at angle `dist` from `center` in a random heading
     fn around(&mut self, center: Vec3, dist: f32) -> Vec3 {
-        let (t1, t2) = center.any_orthonormal_pair();
-        let a = self.rng.range(0.0, TAU);
-        (center * dist.cos() + (t1 * a.cos() + t2 * a.sin()) * dist.sin()).normalize()
+        around(&mut self.rng, center, dist)
     }
 
     /// Open candidate directions ordered by distance from everything taken,
@@ -699,17 +698,6 @@ fn root(group: &mut [usize], i: usize) -> usize {
     i
 }
 
-fn angle_between(a: Vec3, b: Vec3) -> f32 {
-    a.normalize().dot(b.normalize()).clamp(-1.0, 1.0).acos()
-}
-
-fn slerp(a: Vec3, b: Vec3, theta: f32, t: f32) -> Vec3 {
-    if theta < 1e-4 {
-        return a;
-    }
-    ((a * ((1.0 - t) * theta).sin() + b * (t * theta).sin()) / theta.sin()).normalize()
-}
-
 /// Offsets of a hex grid out to `rings` rings, in units of the spacing
 /// between neighbors, in the tangent plane of `frame`, with each cell's
 /// ring distance, nearest first. Neighbors of a hexagon with a corner on
@@ -728,19 +716,6 @@ fn hex_cells(frame: Quat, rings: i32) -> Vec<(Vec3, f32)> {
     }
     cells.sort_by(|x, y| x.1.total_cmp(&y.1));
     cells
-}
-
-/// Evenly spread directions on the unit sphere
-fn fibonacci(count: usize) -> Vec<Vec3> {
-    let golden = std::f32::consts::PI * (3.0 - 5f32.sqrt());
-    (0..count)
-        .map(|i| {
-            let y = 1.0 - 2.0 * (i as f32 + 0.5) / count as f32;
-            let ring = (1.0 - y * y).sqrt();
-            let a = golden * i as f32;
-            Vec3::new(ring * a.cos(), y, ring * a.sin())
-        })
-        .collect()
 }
 
 #[cfg(test)]

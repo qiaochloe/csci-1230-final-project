@@ -4,6 +4,7 @@ pub mod noise;
 pub mod place;
 pub mod props;
 pub mod shapes;
+pub mod sphere;
 pub mod theme;
 
 use glam::{Mat4, Vec3};

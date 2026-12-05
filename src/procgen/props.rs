@@ -9,6 +9,7 @@ use glam::{Mat4, Quat, Vec2, Vec3};
 
 use super::mesh::Mesh;
 use super::noise::Rng;
+use super::sphere::GOLDEN_ANGLE;
 use super::shapes::{
     Profile, ROUND, ball, capsule_disc, dashes, dome, funnel, gem, hex_prism, prism,
     rounded_cylinder, sweep, torus, windows,
@@ -574,7 +575,7 @@ fn dots(center: Vec3, r: f32, count: u32, size: f32, color: Vec3, emissive: f32)
     for k in 0..count {
         let y = 0.9 - 1.2 * (k as f32 + 0.5) / count as f32;
         let ring = (1.0 - y * y).sqrt();
-        let a = k as f32 * 2.399_963;
+        let a = k as f32 * GOLDEN_ANGLE;
         let n = Vec3::new(ring * a.cos(), y, ring * a.sin());
         mesh.append(&dot, Mat4::from_translation(center + n * r));
     }
@@ -656,7 +657,7 @@ fn shroom(p: &Palette, rng: &mut Rng) -> Mesh {
         ]);
         let spots = rng.int(3, 5);
         for k in 0..spots {
-            let sa = k as f32 * 2.399_963 + a;
+            let sa = k as f32 * GOLDEN_ANGLE + a;
             let sd = r * (0.2 + 0.55 * k as f32 / spots as f32);
             let m = Mat4::from_translation(Vec3::new(sd * sa.cos(), h + 0.12, sd * sa.sin()))
                 * Mat4::from_scale(Vec3::new(1.0, 0.35, 1.0));
