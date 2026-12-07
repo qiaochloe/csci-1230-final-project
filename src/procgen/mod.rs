@@ -1,9 +1,13 @@
 pub mod asteroid;
 pub mod mesh;
 pub mod noise;
+pub mod palette;
+pub mod pipes;
 pub mod place;
 pub mod props;
 pub mod shapes;
+pub mod smooth;
+pub mod sphere;
 pub mod theme;
 
 use glam::{Mat4, Vec3};
@@ -11,17 +15,20 @@ use glam::{Mat4, Vec3};
 use asteroid::{AsteroidParams, AsteroidShape};
 use mesh::{Instance, Mesh};
 use noise::Rng;
+use palette::Palette;
+use pipes::Pipes;
 use place::PropParams;
-use props::{Kind, Palette};
+use props::Kind;
 
 /// Everything the CPU builds for one seed, ready to upload
 pub struct Generated {
-    pub shape: AsteroidShape,
     pub asteroid: Mesh,
     /// One mesh per prop archetype, with its instances
     pub props: Vec<(Mesh, Vec<Instance>)>,
     /// Dark purple space color behind the asteroid
     pub background: Vec3,
+    /// Color of the toon shadow band on this asteroid, in sRGB
+    pub shade: Vec3,
 }
 
 impl Generated {
@@ -50,7 +57,7 @@ impl Generated {
 }
 
 pub fn generate(seed: u64, params: &AsteroidParams, prop_params: &PropParams) -> Generated {
-    let mut shape = AsteroidShape::new(seed, params);
+    let mut shape = AsteroidShape::new(seed, params, prop_params.theme);
     // Placement paints resource patches, so it runs before the mesh is built
     let sites = place::place(&mut shape, prop_params, seed ^ 0xD0_3E);
     let asteroid = shape.build_mesh();
@@ -70,19 +77,19 @@ pub fn generate(seed: u64, params: &AsteroidParams, prop_params: &PropParams) ->
             })
             .collect();
         if !instances.is_empty() {
-            props.push((props::build(kind, &palette, &mut rng), instances));
+            props.push((palette.build(kind, &mut rng), instances));
         }
     }
     if prop_params.pipes {
-        let pipes = place::pipes(&shape, &sites, palette.pipe, palette.accent);
+        let pipes = Pipes::build(&shape, &sites, palette.pipe, palette.accent);
         props.push((pipes, vec![Instance::plain(Mat4::IDENTITY)]));
     }
 
     Generated {
         background: shape.space_color(),
+        shade: shape.shade_color(),
         asteroid,
         props,
-        shape,
     }
 }
 
@@ -93,11 +100,8 @@ mod tests {
     #[test]
     fn bounding_radii_contain_every_vertex() {
         let seed = 7;
-        let generated = generate(
-            seed,
-            &AsteroidParams::random(seed),
-            &PropParams::default().with_seed(seed),
-        );
+        let props = PropParams::default().with_seed(seed);
+        let generated = generate(seed, &AsteroidParams::random(seed, props.theme), &props);
         let (asteroid, scene) = generated.bounding_radii();
         assert!(asteroid > 1.0);
         assert!(scene >= asteroid);

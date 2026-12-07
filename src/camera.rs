@@ -1,7 +1,5 @@
 use glam::{Mat3, Mat4, Quat, Vec2, Vec3, Vec4};
 
-use crate::utils::scenedata::SceneCameraData;
-
 /// Steepest the first-person camera may look up or down, as the sine of
 /// the pitch. Looking straight up would make yaw undefined
 const MAX_PITCH_SIN: f32 = 0.9998; // About 89 degrees
@@ -50,23 +48,6 @@ pub struct Camera {
 }
 
 impl Camera {
-    /// A first-person camera at the pose a scene file gives. The file's up
-    /// vector is kept, so a tilted camera stays tilted
-    pub fn new(data: &SceneCameraData) -> Self {
-        let pos = data.pos.truncate();
-        let rotation = look_rotation(data.look.truncate(), data.up.truncate());
-        Camera {
-            mode: CameraMode::FirstPerson,
-            height_angle: data.height_angle,
-            rotation,
-            target: Vec3::ZERO,
-            distance: pos.length().max(0.01),
-            min_distance: 0.01,
-            max_distance: f32::MAX,
-            position: pos,
-        }
-    }
-
     /// An orbit camera around `target` at `distance`. `yaw` turns about
     /// world up from +z and positive `pitch` lifts the camera above the
     /// target. Angles are in radians
@@ -317,27 +298,6 @@ mod tests {
         let camera = Camera::orbit(target, 5.0, 0.7, 0.3, 1.0);
         let in_view = (camera.view_matrix() * target.extend(1.0)).xyz();
         assert!(close(in_view, Vec3::new(0.0, 0.0, -5.0)), "{in_view}");
-    }
-
-    #[test]
-    fn scene_file_camera_matches_look_and_up() {
-        let data = SceneCameraData {
-            pos: Vec4::new(3.0, 4.0, 5.0, 1.0),
-            look: Vec4::new(-3.0, -4.0, -5.0, 0.0),
-            up: Vec4::new(0.0, 1.0, 0.0, 0.0),
-            height_angle: 0.5,
-            ..Default::default()
-        };
-        let camera = Camera::new(&data);
-        assert_eq!(camera.mode(), CameraMode::FirstPerson);
-        assert!(close(camera.pos(), Vec3::new(3.0, 4.0, 5.0)));
-        assert!(close(
-            camera.forward(),
-            Vec3::new(-3.0, -4.0, -5.0).normalize()
-        ));
-        // The origin is straight ahead
-        let origin = (camera.view_matrix() * Vec4::W).xyz();
-        assert!(origin.x.abs() < 1e-4 && origin.y.abs() < 1e-4 && origin.z < 0.0);
     }
 
     #[test]

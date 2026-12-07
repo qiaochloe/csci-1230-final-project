@@ -21,7 +21,9 @@ Reference images are in `reference/`. This table maps what we see in them to how
 | Effect | What you see in the references | How to do it | Feature | Owner |
 | --- | --- | --- | --- | --- |
 | Hard shadows | Props cast crisp shapes onto the rock | Shadow map with a hard test fed into the toon bands | Shadow mapping | Jason |
-| Outlines | Thin and subtle, tinted darker than the surface, not black | Sobel on depth and normals, edge multiplied by a darker surface color | Depth buffers, stylized filters | Chloe |
+| Outlines | No dark lines. Convex creases like step lips catch a light edge | Sobel on normals, lighten where the normal divergence is positive | Depth buffers, stylized filters | Chloe |
+| Crisp paint | Craters, spots and crust edges are solid shapes with hard edges | Per vertex paint color and mask, thresholded in the fragment shader | Proj7 | Chloe |
+| Starfield | Scattered pinpoints, teal dust discs and blue sparkles | Hashed screen grid in the final pass where depth is 1 | Stylized filters | Chloe |
 | Saturated palette | Purple, pink, mint, orange, deep blue space | LUT or lift, gamma, gain | Color grading | Chloe |
 | Rocket trails and puffs | Blue trails and dust clouds | Emissive particles | Particle systems | Jason |
 | Blobby asteroid | Smooth body made of 2 to 4 merged lobes with a few deep tube craters and stepped ledges | Smooth max of sphere radii on an icosphere | Proj7 | Chloe |

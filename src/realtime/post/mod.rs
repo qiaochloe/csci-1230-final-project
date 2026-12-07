@@ -9,7 +9,7 @@ use crate::settings::{PostSettings, ViewMode};
 use bloom::Bloom;
 use pass::{Pass, UNIT_BLOOM, UNIT_DEPTH, UNIT_NORMAL, UNIT_SHADOW, UNIT_SOURCE, bind_texture};
 
-pub use settings::{BloomSettings, GradeSettings, OutlineSettings, TonemapSettings};
+pub use settings::{BloomSettings, GradeSettings, OutlineSettings, StarSettings, TonemapSettings};
 
 /// Turns the offscreen scene targets into the image on screen in two stages.
 ///
@@ -92,9 +92,11 @@ impl PostPipeline {
                 p.set_i32(gl, "outline_enabled", outline.enabled as i32);
                 p.set_vec2(gl, "texel_size", texel_size);
                 p.set_f32(gl, "thickness", outline.thickness);
-                p.set_f32(gl, "depth_threshold", outline.depth_threshold);
                 p.set_f32(gl, "normal_threshold", outline.normal_threshold);
-                p.set_f32(gl, "darken", outline.darken);
+                p.set_f32(gl, "lighten", outline.lighten);
+
+                p.set_i32(gl, "stars_enabled", settings.stars.enabled as i32);
+                p.set_f32(gl, "star_density", settings.stars.density);
 
                 p.set_i32(gl, "grade_enabled", grade.enabled as i32);
                 p.set_vec3(gl, "lift", grade.lift);
@@ -102,6 +104,7 @@ impl PostPipeline {
                 p.set_vec3(gl, "gain", grade.gain);
                 p.set_f32(gl, "saturation", grade.saturation);
                 p.set_f32(gl, "contrast", grade.contrast);
+                p.set_f32(gl, "vignette", grade.vignette);
 
                 p.set_i32(gl, "view_mode", settings.view_mode as i32);
             });

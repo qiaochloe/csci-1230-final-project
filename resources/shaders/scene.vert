@@ -11,11 +11,17 @@ layout(location = 4) in mat4 instance_matrix;
 // Per-instance color multiplier
 layout(location = 8) in vec3 instance_tint;
 
+// Paint shown over the vertex color where the mask passes 0.5
+layout(location = 9) in vec3 vertex_paint;
+layout(location = 10) in float vertex_mask;
+
 out vec3 world_pos;
 out vec3 world_norm;
 out vec3 view_norm;
 out vec3 color;
 out float emissive;
+out vec3 paint;
+out float mask;
 out vec4 light_space_pos;
 
 // Spins the whole asteroid. Applied after each instance matrix
@@ -37,6 +43,8 @@ void main() {
 
     color = vertex_color * instance_tint;
     emissive = vertex_emissive;
+    paint = vertex_paint * instance_tint;
+    mask = vertex_mask;
     light_space_pos = light_space * world;
 
     gl_Position = projection_matrix * view_matrix * world;

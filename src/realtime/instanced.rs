@@ -3,7 +3,7 @@ use glow::HasContext;
 use crate::procgen::mesh::{Instance, Mesh};
 
 /// Floats per vertex, which are position, normal, color, and emissive
-const VERTEX_FLOATS: usize = 3 + 3 + 3 + 1;
+const VERTEX_FLOATS: usize = 3 + 3 + 3 + 1 + 3 + 1;
 /// The instance matrix fills four attribute slots starting here
 const INSTANCE_ATTRIB: u32 = 4;
 /// The instance tint comes right after the matrix
@@ -32,6 +32,8 @@ impl GpuMesh {
             vertices.extend_from_slice(&mesh.normals[i].to_array());
             vertices.extend_from_slice(&mesh.colors[i].to_array());
             vertices.push(mesh.emissive[i]);
+            vertices.extend_from_slice(&mesh.paint[i].to_array());
+            vertices.push(mesh.mask[i]);
         }
 
         unsafe {
@@ -50,7 +52,16 @@ impl GpuMesh {
                 glow::STATIC_DRAW,
             );
             let stride = (VERTEX_FLOATS * 4) as i32;
-            for (location, size, offset) in [(0, 3, 0), (1, 3, 3), (2, 3, 6), (3, 1, 9)] {
+            // Locations 4 to 8 hold instance data, so paint and mask use 9 and 10
+            let attributes = [
+                (0, 3, 0),
+                (1, 3, 3),
+                (2, 3, 6),
+                (3, 1, 9),
+                (9, 3, 10),
+                (10, 1, 13),
+            ];
+            for (location, size, offset) in attributes {
                 gl.enable_vertex_attrib_array(location);
                 gl.vertex_attrib_pointer_f32(
                     location,

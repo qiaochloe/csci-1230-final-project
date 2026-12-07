@@ -59,7 +59,7 @@ impl Realtime {
         if repeat {
             return false;
         }
-        self.key_map.insert(key, true);
+        self.keys_down.insert(key);
 
         if key == KeyCode::KeyC {
             settings.camera_mode = settings.camera_mode.toggled();
@@ -73,22 +73,20 @@ impl Realtime {
     }
 
     pub fn key_release_event(&mut self, key: KeyCode) {
-        self.key_map.insert(key, false);
+        self.keys_down.remove(&key);
     }
 
     /// Lets go of every key and button. A key released while another window
     /// has focus sends no release event, so without this the camera would
     /// keep sliding
     pub fn focus_lost(&mut self) {
-        for held in self.key_map.values_mut() {
-            *held = false;
-        }
+        self.keys_down.clear();
         self.mouse_down = false;
         self.sun_drag = false;
     }
 
     fn is_held(&self, key: KeyCode) -> bool {
-        self.key_map.get(&key).copied().unwrap_or(false)
+        self.keys_down.contains(&key)
     }
 
     /// Left drag turns the camera and right drag moves the sun

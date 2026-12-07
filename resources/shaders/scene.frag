@@ -11,6 +11,8 @@ in vec3 world_norm;
 in vec3 view_norm;
 in vec3 color;
 in float emissive;
+in vec3 paint;
+in float mask;
 in vec4 light_space_pos;
 
 layout(location = 0) out vec4 frag_color;
@@ -21,7 +23,7 @@ uniform vec3 camera_pos;
 // Sun
 uniform vec3 sun_dir;           // Direction the sunlight travels, normalized
 uniform vec3 sun_color;
-uniform vec3 shade_color;       // Color of the shadow band, never black
+uniform vec3 shade_color;       // Color of the shadow band, never black. Linear
 
 // Toon
 uniform int toon_bands;         // Lit bands above the shadow band
@@ -96,9 +98,17 @@ void main() {
         ng = -ng;
     }
 
+    // A hard step on the mask keeps painted edges crisp. Its width follows
+    // the screen space change of the mask so the edge is still antialiased.
+    // https://iquilezles.org/articles/filterableprocedurals/
+    float w = fwidth(mask);
+    vec3 base = mix(color, paint, smoothstep(0.5 - w, 0.5 + w, mask));
+    // Palette colors are picked in sRGB, so convert them to linear for lighting
+    vec3 albedo = pow(base, vec3(2.2));
+
     float n_dot_l = max(dot(n, l), 0.0);
     float toon = toon_ramp(n_dot_l * shadow_factor(n, ng, l));
-    vec3 lit = color * mix(shade_color, sun_color, toon);
+    vec3 lit = albedo * mix(shade_color, sun_color, toon);
 
     // Rim light, a hard-edged fresnel term that is stronger on the lit side
     float rim_raw = pow(1.0 - max(dot(n, v), 0.0), rim_power);
@@ -107,7 +117,7 @@ void main() {
     lit += rim_color * rim * rim_strength * (0.35 + 0.65 * toon);
 
     // Emissive glows in the surface's own color, on top of the lighting
-    lit += color * emissive * emissive_strength;
+    lit += albedo * emissive * emissive_strength;
 
     frag_color = vec4(lit, 1.0);
     out_normal = vec4(normalize(view_norm), 1.0);

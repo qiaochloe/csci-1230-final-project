@@ -25,6 +25,28 @@ impl Rng {
     pub fn range(&mut self, lo: f32, hi: f32) -> f32 {
         lo + (hi - lo) * self.next_f32()
     }
+
+    /// A whole number from 0 up to but not including `n`
+    pub fn below(&mut self, n: usize) -> usize {
+        (self.next_u64() % n as u64) as usize
+    }
+
+    /// A whole number from `lo` to `hi` inclusive
+    pub fn int(&mut self, lo: u32, hi: u32) -> u32 {
+        lo + self.below((hi - lo + 1) as usize) as u32
+    }
+
+    /// A random element of `list`
+    pub fn pick<T: Copy>(&mut self, list: &[T]) -> T {
+        list[self.below(list.len())]
+    }
+
+    /// One of the `k` items in `list` with the largest `dist`
+    pub fn pick_far<T: Copy>(&mut self, list: &[T], k: usize, dist: impl Fn(T) -> f32) -> T {
+        let mut sorted = list.to_vec();
+        sorted.sort_by(|&a, &b| dist(b).total_cmp(&dist(a)));
+        sorted[self.below(k)]
+    }
 }
 
 /// Hashes a lattice corner and a seed into 32 random bits
@@ -61,7 +83,7 @@ fn fade(t: f32) -> f32 {
 }
 
 /// 3D gradient noise, roughly in [-1, 1]
-pub fn perlin(p: Vec3, seed: u32) -> f32 {
+fn perlin(p: Vec3, seed: u32) -> f32 {
     let cell = p.floor();
     let f = p - cell;
     let (x, y, z) = (cell.x as i32, cell.y as i32, cell.z as i32);

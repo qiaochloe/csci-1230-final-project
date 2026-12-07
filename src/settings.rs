@@ -1,7 +1,9 @@
 use glam::Vec3;
 
 pub use crate::camera::CameraMode;
-use crate::realtime::{BloomSettings, GradeSettings, OutlineSettings, TonemapSettings};
+use crate::realtime::{
+    BloomSettings, GradeSettings, OutlineSettings, StarSettings, TonemapSettings,
+};
 
 /// What the composite pass shows
 #[derive(Clone, Copy, Default, PartialEq, Debug)]
@@ -34,6 +36,7 @@ pub struct PostSettings {
     pub bloom: BloomSettings,
     pub tonemap: TonemapSettings,
     pub grade: GradeSettings,
+    pub stars: StarSettings,
     pub view_mode: ViewMode,
 }
 
@@ -51,9 +54,10 @@ pub struct SunSettings {
 
 impl Default for SunSettings {
     fn default() -> Self {
-        // Up and to the right of the starting camera, which looks down -z
+        // Up and to the left of the starting camera, which looks down -z.
+        // Light travels along (0.8, -0.5, -0.35)
         SunSettings {
-            azimuth: 45.0,
+            azimuth: 294.0,
             elevation: 30.0,
             show: true,
         }
@@ -146,11 +150,7 @@ impl Default for ToonSettings {
     }
 }
 
-#[derive(Default)]
 pub struct Settings {
-    pub scene_file_path: String,
-    pub shape_parameter1: i32,
-    pub shape_parameter2: i32,
     pub near_plane: f32,
     pub far_plane: f32,
     pub post: PostSettings,
@@ -163,13 +163,18 @@ pub struct Settings {
 
 impl Settings {
     pub fn new() -> Self {
+        let mut post = PostSettings::default();
+        post.grade.enabled = true;
+        post.grade.star_birbs();
         Settings {
-            shape_parameter1: 1,
-            shape_parameter2: 1,
-            near_plane: 1.0,
-            far_plane: 1.0,
+            near_plane: 0.1,
+            far_plane: 100.0,
             spin: true,
-            ..Default::default()
+            post,
+            camera_mode: CameraMode::default(),
+            sun: SunSettings::default(),
+            shadow: ShadowSettings::default(),
+            toon: ToonSettings::default(),
         }
     }
 }

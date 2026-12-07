@@ -6,7 +6,7 @@
 // 1. Bloom adds the glow
 // 2. Tonemapping squeezes HDR into the 0 to 1 display range
 // 3. Gamma encodes linear values for the monitor
-// 4. Outlines darken edges
+// 4. Outlines lighten creases and stars fill the background
 // 5. Color grading sets the mood on the final display values
 // 6. The view mode picks what to show, which may be a debug view
 
@@ -35,9 +35,12 @@ uniform bool gamma_enabled;
 uniform bool outline_enabled;
 uniform vec2 texel_size;
 uniform float thickness;        // Distance in pixels between Sobel samples
-uniform float depth_threshold;  // Edge strength needed before a line appears
-uniform float normal_threshold;
-uniform float darken;           // How much the surface is darkened on a line
+uniform float normal_threshold; // Edge strength needed before a line appears
+uniform float lighten;          // How far a crease moves toward white
+
+// Stars
+uniform bool stars_enabled;
+uniform float star_density;     // Fraction of grid cells that hold a star
 
 // Color grading
 uniform bool grade_enabled;
@@ -46,6 +49,7 @@ uniform vec3 gamma;             // Bends the midtones
 uniform vec3 gain;              // Scales the highlights
 uniform float saturation;
 uniform float contrast;
+uniform float vignette;         // How much the corners darken
 
 // View mode
 // 0: Final output
@@ -71,38 +75,82 @@ float soft_edge(float gradient, float threshold) {
     return smoothstep(threshold * 0.8, threshold * 1.2, gradient);
 }
 
-// How strongly this pixel sits on an edge, from 0 to 1.
-// Runs Sobel on depth to find silhouettes and on normals to find creases.
+// How strongly this pixel sits on a crease, from 0 to 1.
+// Runs Sobel on normals only. Silhouettes are left to the rim light, since
+// the references show no lines around the outside of shapes.
 float edge() {
     // Background has no surface to outline
     if (texture(scene_depth, uv).r == 1.0) {
         return 0.0;
     }
 
-    float center_depth = linear_depth(uv);
-    vec2 depth_g = vec2(0.0);
     vec3 normal_gx = vec3(0.0);
     vec3 normal_gy = vec3(0.0);
-
     for (int i = 0; i < 9; i++) {
         vec2 at = uv + vec2(i % 3 - 1, 1 - i / 3) * texel_size * thickness;
-
-        // Dividing by the center depth makes the threshold the same up
-        // close and far away
-        float d = linear_depth(at) / center_depth;
-        depth_g += vec2(KX[i], KY[i]) * d;
-
-        vec3 n = texture(scene_normal, at).xyz;
+        // Background normals are not a surface, so they count as the center
+        vec3 n = texture(scene_depth, at).r == 1.0
+            ? texture(scene_normal, uv).xyz
+            : texture(scene_normal, at).xyz;
         normal_gx += KX[i] * n;
         normal_gy += KY[i] * n;
     }
 
-    float depth_edge = soft_edge(length(depth_g), depth_threshold);
-    float normal_edge = soft_edge(
+    float crease = soft_edge(
         sqrt(dot(normal_gx, normal_gx) + dot(normal_gy, normal_gy)),
         normal_threshold
     );
-    return max(depth_edge, normal_edge);
+    // On a convex lip the normals spread apart across the edge, so their
+    // screen space divergence is positive. Only lips catch light in the
+    // references, so concave folds at the foot of a wall are skipped
+    float divergence = normal_gx.x + normal_gy.y;
+    return crease * smoothstep(0.0, 0.5 * normal_threshold, divergence);
+}
+
+// Hash without Sine by Dave Hoskins, https://www.shadertoy.com/view/4djSRW
+vec3 hash32(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+    p3 += dot(p3, p3.yxz + 33.33);
+    return fract((p3.xxy + p3.yzz) * p3.zyx);
+}
+
+const float STAR_CELL = 36.0;   // Grid cell size in pixels
+const float STAR_MARGIN = 6.0;  // Keeps each star inside its own cell
+
+// Light added by the background stars at this pixel.
+// The screen is cut into square cells and each cell holds at most one star
+// at a random spot, so stars are scattered but never clump.
+vec3 stars() {
+    vec2 px = uv / texel_size;
+    vec2 cell = floor(px / STAR_CELL);
+    vec3 h = hash32(cell);
+    if (h.z > star_density) {
+        return vec3(0.0);
+    }
+    // Reuse the spare hash range to pick a kind and size
+    float kind = h.z / star_density;
+    vec2 center = cell * STAR_CELL + STAR_MARGIN
+        + h.xy * (STAR_CELL - 2.0 * STAR_MARGIN);
+    vec2 d = px - center;
+    float r = length(d);
+    float size = fract(h.x * 7.31 + h.y * 3.17);
+
+    if (kind < 0.6) {
+        // Tiny pinpoint
+        float radius = 0.7 + 0.8 * size;
+        return vec3(0.75, 0.8, 1.0) * 0.7 * (1.0 - smoothstep(radius - 0.5, radius + 0.5, r));
+    }
+    if (kind < 0.9) {
+        // Soft teal disc, like out of focus dust
+        float radius = 2.5 + 3.0 * size;
+        return vec3(0.2, 0.75, 0.7) * 0.3 * (1.0 - smoothstep(radius - 1.0, radius + 0.5, r));
+    }
+    // Small blue four point sparkle
+    float arms = max(
+        exp(-abs(d.x) * 0.5) * exp(-abs(d.y) * 2.5),
+        exp(-abs(d.y) * 0.5) * exp(-abs(d.x) * 2.5)
+    );
+    return vec3(0.35, 0.5, 1.0) * arms;
 }
 
 // Lift, gamma, and gain per channel, then contrast and saturation
@@ -114,11 +162,15 @@ vec3 grade(vec3 c) {
     c = pow(max(c, 0.0), 1.0 / gamma);
 
     // Contrast pivots around middle gray
-    c = (c - 0.5) * contrast + 0.5;
+    c = clamp((c - 0.5) * contrast + 0.5, 0.0, 1.0);
 
     // Saturation blends between the color and its luminance
     float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
-    return mix(vec3(luma), c, saturation);
+    c = mix(vec3(luma), c, saturation);
+
+    // Vignette darkens toward the corners so the asteroid sits in a glow
+    float r = length(uv - 0.5) * 1.414;
+    return c * (1.0 - vignette * smoothstep(0.3, 1.0, r));
 }
 
 void main() {
@@ -177,9 +229,13 @@ void main() {
         c = pow(max(c, 0.0), vec3(1.0 / 2.2));
     }
 
-    // Lines are a darker shade of the surface, not black
+    // Creases catch a lighter lip, like the step edges in the references
     if (outline_enabled) {
-        c = mix(c, c * darken, edge());
+        c = mix(c, c + (1.0 - c) * lighten, edge());
+    }
+
+    if (stars_enabled && texture(scene_depth, uv).r == 1.0) {
+        c += stars();
     }
 
     // Color grading

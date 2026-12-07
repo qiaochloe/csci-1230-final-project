@@ -19,30 +19,22 @@ impl Instance {
 
 /// An indexed triangle mesh with a color and emissive strength per vertex.
 /// This is the shared format for the asteroid and every prop archetype.
+///
+/// Each vertex also has a paint color and a paint mask. The fragment shader
+/// shows the paint where the interpolated mask passes 0.5, so painted edges
+/// stay crisp inside a triangle instead of blending across it.
 #[derive(Clone, Debug, Default)]
 pub struct Mesh {
     pub positions: Vec<Vec3>,
     pub normals: Vec<Vec3>,
     pub colors: Vec<Vec3>,
+    pub paint: Vec<Vec3>,
+    pub mask: Vec<f32>,
     pub emissive: Vec<f32>,
     pub indices: Vec<u32>,
 }
 
 impl Mesh {
-    /// Wraps triangle soup from the builders in `geometry`, which is a flat
-    /// list of interleaved [pos, normal] vertices, giving every vertex the
-    /// same color and emissive strength
-    pub fn from_soup(data: &[f32], color: Vec3, emissive: f32) -> Mesh {
-        let mut mesh = Mesh::default();
-        for vertex in data.chunks_exact(6) {
-            let pos = Vec3::new(vertex[0], vertex[1], vertex[2]);
-            let normal = Vec3::new(vertex[3], vertex[4], vertex[5]);
-            let index = mesh.push_vertex(pos, normal, color, emissive);
-            mesh.indices.push(index);
-        }
-        mesh
-    }
-
     pub fn vertex_count(&self) -> usize {
         self.positions.len()
     }
@@ -55,26 +47,35 @@ impl Mesh {
             .fold(0.0, f32::max)
     }
 
-    /// Adds one vertex and returns its index
+    /// Adds one unpainted vertex and returns its index
     pub fn push_vertex(&mut self, pos: Vec3, normal: Vec3, color: Vec3, emissive: f32) -> u32 {
+        self.push_painted_vertex(pos, normal, color, color, 0.0, emissive)
+    }
+
+    /// Adds one vertex with `paint` over `color` where `mask` passes 0.5
+    /// and returns its index
+    pub fn push_painted_vertex(
+        &mut self,
+        pos: Vec3,
+        normal: Vec3,
+        color: Vec3,
+        paint: Vec3,
+        mask: f32,
+        emissive: f32,
+    ) -> u32 {
         let index = self.positions.len() as u32;
         self.positions.push(pos);
         self.normals.push(normal);
         self.colors.push(color);
+        self.paint.push(paint);
+        self.mask.push(mask);
         self.emissive.push(emissive);
         index
     }
 
-    /// Adds a triangle with its own three vertices, all facing along the
-    /// triangle's face normal. Counterclockwise corners face outward.
-    pub fn push_flat_triangle(&mut self, corners: [Vec3; 3], colors: [Vec3; 3], emissive: f32) {
-        let normal = (corners[1] - corners[0])
-            .cross(corners[2] - corners[0])
-            .normalize_or_zero();
-        for (pos, color) in corners.into_iter().zip(colors) {
-            let index = self.push_vertex(pos, normal, color, emissive);
-            self.indices.push(index);
-        }
+    /// Adds two triangles joining four existing vertices in order
+    pub fn push_quad(&mut self, a: u32, b: u32, c: u32, d: u32) {
+        self.indices.extend_from_slice(&[a, b, c, a, c, d]);
     }
 
     /// Copies `other` into this mesh, moved by `transform`
@@ -96,24 +97,34 @@ impl Mesh {
                 .map(|&normal| (normal_matrix * normal).normalize_or_zero()),
         );
         self.colors.extend_from_slice(&other.colors);
+        self.paint.extend_from_slice(&other.paint);
+        self.mask.extend_from_slice(&other.mask);
         self.emissive.extend_from_slice(&other.emissive);
         self.indices
             .extend(other.indices.iter().map(|&index| index + offset));
+    }
+
+    /// Appends `parts` into one mesh, all in place
+    pub fn merge(parts: impl IntoIterator<Item = Mesh>) -> Mesh {
+        let mut mesh = Mesh::default();
+        for part in parts {
+            mesh.append(&part, Mat4::IDENTITY);
+        }
+        mesh
+    }
+
+    /// A copy of this mesh moved by `transform`
+    pub fn transformed(&self, transform: Mat4) -> Mesh {
+        let mut mesh = Mesh::default();
+        mesh.append(self, transform);
+        mesh
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::geometry::{Builder, cube::CubeBuilder};
-
-    #[test]
-    fn from_soup_keeps_every_vertex() {
-        let soup = CubeBuilder::new(1, 1).build();
-        let mesh = Mesh::from_soup(&soup, Vec3::ONE, 0.0);
-        assert_eq!(mesh.vertex_count(), soup.len() / 6);
-        assert_eq!(mesh.indices.len(), mesh.vertex_count());
-    }
+    use crate::procgen::shapes::prism;
 
     #[test]
     fn radius_is_the_farthest_vertex() {
@@ -126,13 +137,13 @@ mod tests {
 
     #[test]
     fn append_offsets_indices_and_moves_positions() {
-        let part = Mesh::from_soup(&CubeBuilder::new(1, 1).build(), Vec3::ONE, 0.0);
+        let part = prism(4, 1.0, 0.0, 1.0, Vec3::ONE, 0.0);
         let mut mesh = part.clone();
         mesh.append(&part, Mat4::from_translation(Vec3::Y));
 
         let n = part.vertex_count();
         assert_eq!(mesh.vertex_count(), 2 * n);
-        assert_eq!(mesh.indices[n], part.indices[0] + n as u32);
+        assert_eq!(mesh.indices[part.indices.len()], part.indices[0] + n as u32);
         assert_eq!(mesh.positions[n], part.positions[0] + Vec3::Y);
     }
 }
