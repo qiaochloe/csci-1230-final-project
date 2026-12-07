@@ -31,7 +31,7 @@ const BRIM_HALF: f32 = 0.05;
 /// covers most of the rock and the second color, a harmonious partner
 /// like teal under pink, covers the core, brim, terrace stripes or spots.
 /// The shade tints the toon shadow band toward the background hue. The
-/// rim is warm and paints crater rims. Space is a saturated background
+/// rim is warm and paints crater rims. Space is the dark purple background
 #[derive(Clone, Copy)]
 struct RockColor {
     body: Vec3,
@@ -45,33 +45,31 @@ const fn rgb(r: f32, g: f32, b: f32) -> Vec3 {
     Vec3::new(r, g, b)
 }
 
-const TEAL: Vec3 = rgb(0.03, 0.22, 0.22);
-const BLUE: Vec3 = rgb(0.05, 0.08, 0.30);
-const INDIGO: Vec3 = rgb(0.10, 0.05, 0.30);
-const MAGENTA: Vec3 = rgb(0.18, 0.01, 0.12);
+/// Dark purple of space, behind every asteroid
+const SPACE: Vec3 = rgb(0.09, 0.04, 0.15);
 
 #[rustfmt::skip]
 const ROCK_COLORS: [RockColor; 10] = [
     // 0 pink and teal, references 39 and 42
-    RockColor { body: rgb(0.88, 0.40, 0.62), second: rgb(0.20, 0.62, 0.58), shade: rgb(0.40, 0.30, 0.55), rim: rgb(1.00, 0.78, 0.55), space: TEAL },
+    RockColor { body: rgb(0.88, 0.40, 0.62), second: rgb(0.20, 0.62, 0.58), shade: rgb(0.40, 0.30, 0.55), rim: rgb(1.00, 0.78, 0.55), space: SPACE },
     // 1 gold and cobalt, reference 40
-    RockColor { body: rgb(0.96, 0.72, 0.25), second: rgb(0.22, 0.40, 0.85), shade: rgb(0.25, 0.40, 0.75), rim: rgb(1.00, 0.92, 0.60), space: BLUE },
+    RockColor { body: rgb(0.96, 0.72, 0.25), second: rgb(0.22, 0.40, 0.85), shade: rgb(0.25, 0.40, 0.75), rim: rgb(1.00, 0.92, 0.60), space: SPACE },
     // 2 lavender and mint, references 1 and 2
-    RockColor { body: rgb(0.66, 0.56, 0.92), second: rgb(0.50, 0.88, 0.72), shade: rgb(0.45, 0.35, 0.70), rim: rgb(1.00, 0.75, 0.85), space: INDIGO },
+    RockColor { body: rgb(0.66, 0.56, 0.92), second: rgb(0.50, 0.88, 0.72), shade: rgb(0.45, 0.35, 0.70), rim: rgb(1.00, 0.75, 0.85), space: SPACE },
     // 3 violet and orange, reference 7
-    RockColor { body: rgb(0.52, 0.30, 0.75), second: rgb(1.00, 0.55, 0.25), shade: rgb(0.50, 0.35, 0.75), rim: rgb(1.00, 0.80, 0.40), space: INDIGO },
+    RockColor { body: rgb(0.52, 0.30, 0.75), second: rgb(1.00, 0.55, 0.25), shade: rgb(0.50, 0.35, 0.75), rim: rgb(1.00, 0.80, 0.40), space: SPACE },
     // 4 orange and teal, reference 5
-    RockColor { body: rgb(0.95, 0.55, 0.28), second: rgb(0.18, 0.45, 0.50), shade: rgb(0.35, 0.40, 0.65), rim: rgb(1.00, 0.85, 0.45), space: INDIGO },
+    RockColor { body: rgb(0.95, 0.55, 0.28), second: rgb(0.18, 0.45, 0.50), shade: rgb(0.35, 0.40, 0.65), rim: rgb(1.00, 0.85, 0.45), space: SPACE },
     // 5 crimson and slate, references 20 and 33
-    RockColor { body: rgb(0.78, 0.22, 0.28), second: rgb(0.55, 0.62, 0.72), shade: rgb(0.55, 0.15, 0.50), rim: rgb(1.00, 0.55, 0.30), space: MAGENTA },
+    RockColor { body: rgb(0.78, 0.22, 0.28), second: rgb(0.55, 0.62, 0.72), shade: rgb(0.55, 0.15, 0.50), rim: rgb(1.00, 0.55, 0.30), space: SPACE },
     // 6 pale blue and crimson, references 22 and 38
-    RockColor { body: rgb(0.62, 0.70, 0.78), second: rgb(0.85, 0.30, 0.35), shade: rgb(0.40, 0.20, 0.40), rim: rgb(1.00, 0.85, 0.65), space: MAGENTA },
+    RockColor { body: rgb(0.62, 0.70, 0.78), second: rgb(0.85, 0.30, 0.35), shade: rgb(0.40, 0.20, 0.40), rim: rgb(1.00, 0.85, 0.65), space: SPACE },
     // 7 terracotta and olive, reference 19
-    RockColor { body: rgb(0.80, 0.45, 0.38), second: rgb(0.45, 0.40, 0.18), shade: rgb(0.35, 0.45, 0.20), rim: rgb(1.00, 0.60, 0.60), space: TEAL },
+    RockColor { body: rgb(0.80, 0.45, 0.38), second: rgb(0.45, 0.40, 0.18), shade: rgb(0.35, 0.45, 0.20), rim: rgb(1.00, 0.60, 0.60), space: SPACE },
     // 8 green and forest, reference 21
-    RockColor { body: rgb(0.56, 0.82, 0.56), second: rgb(0.12, 0.45, 0.30), shade: rgb(0.15, 0.50, 0.45), rim: rgb(0.90, 0.95, 0.55), space: BLUE },
+    RockColor { body: rgb(0.56, 0.82, 0.56), second: rgb(0.12, 0.45, 0.30), shade: rgb(0.15, 0.50, 0.45), rim: rgb(0.90, 0.95, 0.55), space: SPACE },
     // 9 slate and coral, reference 18
-    RockColor { body: rgb(0.50, 0.55, 0.64), second: rgb(0.92, 0.50, 0.40), shade: rgb(0.32, 0.55, 0.55), rim: rgb(1.00, 0.60, 0.40), space: TEAL },
+    RockColor { body: rgb(0.50, 0.55, 0.64), second: rgb(0.92, 0.50, 0.40), shade: rgb(0.32, 0.55, 0.55), rim: rgb(1.00, 0.60, 0.40), space: SPACE },
 ];
 
 /// Schemes that suit each theme, as indices into `ROCK_COLORS`. Fiery
@@ -752,7 +750,7 @@ impl AsteroidShape {
         self.pads.extend(new);
     }
 
-    /// Dark background color in a hue that contrasts with the rock
+    /// Dark purple background color of space
     pub fn space_color(&self) -> Vec3 {
         self.color.space
     }

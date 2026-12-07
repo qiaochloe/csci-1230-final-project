@@ -150,9 +150,8 @@ Breakdown of the images in `reference/`. Numbers below refer to `asteroid-N.jpg`
 | Stylized filters, Sobel outlines on depth and normals | 2 |
 | Color grading | 2 |
 | HDR rendering | 3 |
-| Screen space bloom | 2 |
 
-Total 12 stars.
+Total 10 stars.
 
 ### Jason
 
@@ -160,8 +159,10 @@ Total 12 stars.
 | --- | --- |
 | Shadow mapping | 3 |
 | Particle systems | 3 |
+| Screen space bloom | 2 |
 
-Total 6 stars.
+
+Total 8 stars.
 
 ## Project 7
 

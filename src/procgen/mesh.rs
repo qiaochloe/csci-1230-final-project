@@ -47,6 +47,14 @@ impl Mesh {
         self.positions.len()
     }
 
+    /// Distance from the origin to the farthest vertex
+    pub fn radius(&self) -> f32 {
+        self.positions
+            .iter()
+            .map(|p| p.length())
+            .fold(0.0, f32::max)
+    }
+
     /// Adds one vertex and returns its index
     pub fn push_vertex(&mut self, pos: Vec3, normal: Vec3, color: Vec3, emissive: f32) -> u32 {
         let index = self.positions.len() as u32;
@@ -105,6 +113,15 @@ mod tests {
         let mesh = Mesh::from_soup(&soup, Vec3::ONE, 0.0);
         assert_eq!(mesh.vertex_count(), soup.len() / 6);
         assert_eq!(mesh.indices.len(), mesh.vertex_count());
+    }
+
+    #[test]
+    fn radius_is_the_farthest_vertex() {
+        let mut mesh = Mesh::default();
+        mesh.push_vertex(Vec3::new(1.0, 0.0, 0.0), Vec3::X, Vec3::ONE, 0.0);
+        mesh.push_vertex(Vec3::new(0.0, -3.0, 4.0), Vec3::X, Vec3::ONE, 0.0);
+        assert_eq!(mesh.radius(), 5.0);
+        assert_eq!(Mesh::default().radius(), 0.0);
     }
 
     #[test]

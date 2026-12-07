@@ -10,7 +10,7 @@ use glutin::surface::{SurfaceAttributesBuilder, WindowSurface};
 use glutin_winit::{DisplayBuilder, GlWindow};
 use raw_window_handle::HasWindowHandle;
 use winit::application::ApplicationHandler;
-use winit::event::{ElementState, MouseButton, WindowEvent};
+use winit::event::{ElementState, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{KeyCode, ModifiersState, PhysicalKey};
 use winit::window::{Window, WindowAttributes, WindowId};
@@ -59,6 +59,13 @@ impl App {
             last_tick: Instant::now(),
             cursor_pos: (0.0, 0.0),
             modifiers: ModifiersState::empty(),
+        }
+    }
+
+    /// Hands the settings to the renderer after input changed them
+    fn sync_settings(&mut self) {
+        if let Some(gl) = &self.gl {
+            self.realtime.settings_changed(gl, &self.settings);
         }
     }
 
@@ -272,30 +279,48 @@ impl ApplicationHandler<()> for App {
                 }
                 if let PhysicalKey::Code(code) = event.physical_key {
                     match event.state {
-                        ElementState::Pressed => self.realtime.key_press_event(code),
+                        // Keys typed into a sidebar field, like the seed,
+                        // are not shortcuts
+                        ElementState::Pressed if !self.egui_ctx.wants_keyboard_input() => {
+                            if self
+                                .realtime
+                                .key_press_event(code, event.repeat, &mut self.settings)
+                            {
+                                self.sync_settings();
+                            }
+                        }
+                        ElementState::Pressed => {}
                         ElementState::Released => self.realtime.key_release_event(code),
                     }
                 }
             }
-            WindowEvent::MouseInput { state, button, .. } => {
-                if button == MouseButton::Left {
-                    match state {
-                        ElementState::Pressed if !egui_consumed => {
-                            self.realtime
-                                .mouse_press_event(self.cursor_pos.0, self.cursor_pos.1);
-                        }
-                        ElementState::Released => {
-                            self.realtime.mouse_release_event();
-                        }
-                        ElementState::Pressed => {}
-                    }
+            WindowEvent::MouseInput { state, button, .. } => match state {
+                ElementState::Pressed if !egui_consumed => {
+                    self.realtime
+                        .mouse_press_event(button, self.cursor_pos.0, self.cursor_pos.1);
                 }
+                ElementState::Released => self.realtime.mouse_release_event(button),
+                ElementState::Pressed => {}
+            },
+            WindowEvent::MouseWheel { delta, .. } if !egui_consumed => {
+                let steps = match delta {
+                    MouseScrollDelta::LineDelta(_, y) => y,
+                    // Trackpads report pixels. About 50 make one wheel step
+                    MouseScrollDelta::PixelDelta(p) => p.y as f32 / 50.0,
+                };
+                self.realtime.wheel_event(steps);
             }
             WindowEvent::CursorMoved { position, .. } => {
                 self.cursor_pos = (position.x as f32, position.y as f32);
-                self.realtime
-                    .mouse_move_event(position.x as f32, position.y as f32);
+                if self.realtime.mouse_move_event(
+                    position.x as f32,
+                    position.y as f32,
+                    &mut self.settings,
+                ) {
+                    self.sync_settings();
+                }
             }
+            WindowEvent::Focused(false) => self.realtime.focus_lost(),
             WindowEvent::RedrawRequested => {
                 self.redraw();
             }
@@ -351,15 +376,20 @@ impl App {
         let available_w = (size.width as f32 - sidebar_px).max(1.0);
         let available_h = size.height as f32;
         let (viewport_w, viewport_h) = apply_aspect_ratio(available_w, available_h, ASPECT_RATIO);
+        let viewport_x = sidebar_px + (available_w - viewport_w) / 2.0;
+        // Centered vertically, so this is the gap at the top and the bottom
+        let viewport_y = (available_h - viewport_h) / 2.0;
         unsafe {
             use glow::HasContext;
             gl.viewport(
-                (sidebar_px + (available_w - viewport_w) / 2.0) as i32,
-                ((available_h - viewport_h) / 2.0) as i32,
+                viewport_x as i32,
+                viewport_y as i32,
                 viewport_w as i32,
                 viewport_h as i32,
             );
         }
+        self.realtime
+            .set_view_rect(viewport_x, viewport_y, viewport_w, viewport_h);
 
         self.realtime.paint_gl(&gl);
 

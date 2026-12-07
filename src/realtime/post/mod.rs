@@ -2,12 +2,12 @@ mod bloom;
 pub(crate) mod pass;
 mod settings;
 
-use glow::{HasContext, NativeFramebuffer, VertexArray};
+use glow::{HasContext, NativeFramebuffer, NativeTexture, VertexArray};
 
 use super::targets::SceneTargets;
 use crate::settings::{PostSettings, ViewMode};
 use bloom::Bloom;
-use pass::{Pass, UNIT_BLOOM, UNIT_DEPTH, UNIT_NORMAL, UNIT_SOURCE, bind_texture};
+use pass::{Pass, UNIT_BLOOM, UNIT_DEPTH, UNIT_NORMAL, UNIT_SHADOW, UNIT_SOURCE, bind_texture};
 
 pub use settings::{BloomSettings, GradeSettings, OutlineSettings, TonemapSettings};
 
@@ -33,12 +33,14 @@ impl PostPipeline {
         }
     }
 
-    /// Runs bloom if needed, then the final pass into `output` at `viewport`
+    /// Runs bloom if needed, then the final pass into `output` at `viewport`.
+    /// `shadow_map` is only read by the shadow map debug view
     #[allow(clippy::too_many_arguments)]
     pub fn run(
         &mut self,
         gl: &glow::Context,
         targets: &SceneTargets,
+        shadow_map: Option<NativeTexture>,
         output: Option<NativeFramebuffer>,
         viewport: [i32; 4],
         settings: &PostSettings,
@@ -66,6 +68,7 @@ impl PostPipeline {
             bind_texture(gl, UNIT_NORMAL, Some(targets.normal));
             bind_texture(gl, UNIT_DEPTH, Some(targets.depth));
             bind_texture(gl, UNIT_BLOOM, Some(glow_texture));
+            bind_texture(gl, UNIT_SHADOW, shadow_map);
         }
         let texel_size = [1.0 / targets.width as f32, 1.0 / targets.height as f32];
         let (outline, bloom, tonemap, grade) = (
@@ -107,7 +110,13 @@ impl PostPipeline {
         unsafe {
             gl.bind_vertex_array(None);
             gl.use_program(None);
-            for unit in [UNIT_SOURCE, UNIT_NORMAL, UNIT_DEPTH, UNIT_BLOOM] {
+            for unit in [
+                UNIT_SOURCE,
+                UNIT_NORMAL,
+                UNIT_DEPTH,
+                UNIT_BLOOM,
+                UNIT_SHADOW,
+            ] {
                 bind_texture(gl, unit, None);
             }
             gl.active_texture(glow::TEXTURE0);

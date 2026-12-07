@@ -9,6 +9,7 @@ pub(super) const UNIT_SOURCE: u32 = 0; // Input image of the pass
 pub(super) const UNIT_NORMAL: u32 = 1;
 pub(super) const UNIT_DEPTH: u32 = 2;
 pub(super) const UNIT_BLOOM: u32 = 3;
+pub(super) const UNIT_SHADOW: u32 = 4;
 
 /// One fullscreen shader
 pub(super) struct Pass {
@@ -28,6 +29,7 @@ impl Pass {
         pass.set_i32(gl, "scene_normal", UNIT_NORMAL as i32);
         pass.set_i32(gl, "scene_depth", UNIT_DEPTH as i32);
         pass.set_i32(gl, "bloom", UNIT_BLOOM as i32);
+        pass.set_i32(gl, "shadow_map", UNIT_SHADOW as i32);
         unsafe { gl.use_program(None) };
 
         pass

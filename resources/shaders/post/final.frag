@@ -17,6 +17,7 @@ uniform sampler2D source;       // HDR scene color
 uniform sampler2D scene_normal; // View space normals
 uniform sampler2D scene_depth;  // Nonlinear depth buffer
 uniform sampler2D bloom;        // Blurred bright parts of the scene
+uniform sampler2D shadow_map;   // Depth from the sun
 
 uniform float near;
 uniform float far;
@@ -51,7 +52,8 @@ uniform float contrast;
 // 1: Linear depth
 // 2: View space normals
 // 3: Outline edge mask
-// 4: Only bloom glow 
+// 4: Only bloom glow
+// 5: Shadow map
 uniform int view_mode;
 
 // Distance from the camera, recovered from the nonlinear depth buffer value
@@ -142,6 +144,18 @@ void main() {
         // Reinhard keeps glow brighter than 1 readable
         vec3 b = texture(bloom, uv).rgb;
         frag_color = vec4(b / (b + 1.0), 1.0);
+        return;
+    }
+    if (view_mode == 5) {
+        // The map is square, so fit it inside the view with bars on the
+        // longer side instead of stretching it
+        vec2 size = vec2(textureSize(source, 0));
+        float aspect = size.x / size.y;
+        vec2 at = aspect >= 1.0
+            ? vec2((uv.x - 0.5) * aspect + 0.5, uv.y)
+            : vec2(uv.x, (uv.y - 0.5) / aspect + 0.5);
+        bool inside = all(greaterThanEqual(at, vec2(0.0))) && all(lessThanEqual(at, vec2(1.0)));
+        frag_color = vec4(inside ? vec3(texture(shadow_map, at).r) : vec3(0.0), 1.0);
         return;
     }
 

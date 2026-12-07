@@ -1,7 +1,7 @@
 use crate::procgen::asteroid::AsteroidParams;
 use crate::procgen::place::PropParams;
 use crate::procgen::theme::Theme;
-use crate::settings::{Settings, ViewMode};
+use crate::settings::{CameraMode, Settings, ShadowSettings, SunSettings, ViewMode};
 
 // Action requested by the sidebar UI that needs resources
 pub enum UiAction {
@@ -174,6 +174,22 @@ impl MainWindow {
         });
 
         section(ui, "Camera", true, |ui| {
+            ui.horizontal(|ui| {
+                for (mode, name) in [
+                    (CameraMode::Orbit, "Orbit"),
+                    (CameraMode::FirstPerson, "First Person"),
+                ] {
+                    settings_changed |= ui
+                        .radio_value(&mut settings.camera_mode, mode, name)
+                        .changed();
+                }
+            });
+            ui.label(match settings.camera_mode {
+                CameraMode::Orbit => "Drag to rotate, scroll to zoom. C switches mode",
+                CameraMode::FirstPerson => {
+                    "WASD to move, Space and Ctrl for up and down, drag to look. C switches mode"
+                }
+            });
             ui.label("Near Plane:");
             if ui
                 .add(egui::Slider::new(&mut self.near_value, 0.01..=10.0))
@@ -192,18 +208,80 @@ impl MainWindow {
             }
         });
 
+        section(ui, "Lighting", true, |ui| {
+            let sun = &mut settings.sun;
+            ui.label("Right drag or arrow keys move the sunlight");
+            ui.label("Light Azimuth:");
+            settings_changed |= ui
+                .add(egui::Slider::new(&mut sun.azimuth, 0.0..=360.0).suffix("°"))
+                .changed();
+            ui.label("Light Elevation:");
+            settings_changed |= ui
+                .add(
+                    egui::Slider::new(
+                        &mut sun.elevation,
+                        SunSettings::MIN_ELEVATION..=SunSettings::MAX_ELEVATION,
+                    )
+                    .suffix("°"),
+                )
+                .changed();
+            settings_changed |= ui.checkbox(&mut sun.show, "Show Sun").changed();
+
+            let toon = &mut settings.toon;
+            ui.label("Lit Bands:");
+            settings_changed |= ui.add(egui::Slider::new(&mut toon.bands, 1..=4)).changed();
+            ui.label("Shadow Band Threshold:");
+            settings_changed |= ui
+                .add(egui::Slider::new(&mut toon.threshold, 0.0..=0.9))
+                .changed();
+            ui.label("Rim Light:");
+            settings_changed |= ui
+                .add(egui::Slider::new(&mut toon.rim_strength, 0.0..=2.0))
+                .changed();
+            ui.label("Emissive Strength:");
+            settings_changed |= ui
+                .add(egui::Slider::new(&mut toon.emissive_strength, 0.0..=4.0))
+                .changed();
+        });
+
+        section(ui, "Shadows", false, |ui| {
+            let shadow = &mut settings.shadow;
+            settings_changed |= ui.checkbox(&mut shadow.enabled, "Enabled").changed();
+            egui::ComboBox::from_label("Map Size")
+                .selected_text(shadow.map_size.to_string())
+                .show_ui(ui, |ui| {
+                    for size in ShadowSettings::MAP_SIZES {
+                        settings_changed |= ui
+                            .selectable_value(&mut shadow.map_size, size, size.to_string())
+                            .changed();
+                    }
+                });
+            ui.label("Soft Edge Radius (PCF):");
+            settings_changed |= ui
+                .add(egui::Slider::new(
+                    &mut shadow.pcf_radius,
+                    0..=ShadowSettings::MAX_PCF_RADIUS,
+                ))
+                .changed();
+            settings_changed |= ui
+                .checkbox(&mut shadow.cull_front, "Cull Front Faces")
+                .changed();
+            ui.label("Bias Min:");
+            settings_changed |= ui
+                .add(egui::Slider::new(&mut shadow.bias_min, 0.0..=0.01).logarithmic(true))
+                .changed();
+            ui.label("Bias Slope:");
+            settings_changed |= ui
+                .add(egui::Slider::new(&mut shadow.bias_slope, 0.0..=0.05).logarithmic(true))
+                .changed();
+        });
+
         let post = &mut settings.post;
         ui.separator();
-        egui::ComboBox::from_label("View")
+        egui::ComboBox::from_label("View (0-5)")
             .selected_text(format!("{:?}", post.view_mode))
             .show_ui(ui, |ui| {
-                for mode in [
-                    ViewMode::Color,
-                    ViewMode::Depth,
-                    ViewMode::Normals,
-                    ViewMode::Edges,
-                    ViewMode::Bloom,
-                ] {
+                for mode in ViewMode::ALL {
                     settings_changed |= ui
                         .selectable_value(&mut post.view_mode, mode, format!("{mode:?}"))
                         .changed();

@@ -16,11 +16,14 @@ out vec3 world_norm;
 out vec3 view_norm;
 out vec3 color;
 out float emissive;
+out vec4 light_space_pos;
 
 // Spins the whole asteroid. Applied after each instance matrix
 uniform mat4 model_matrix;
 uniform mat4 view_matrix;
 uniform mat4 projection_matrix;
+// Moves world space into the shadow map's clip space
+uniform mat4 light_space;
 
 void main() {
     mat4 model = model_matrix * instance_matrix;
@@ -34,6 +37,7 @@ void main() {
 
     color = vertex_color * instance_tint;
     emissive = vertex_emissive;
+    light_space_pos = light_space * world;
 
     gl_Position = projection_matrix * view_matrix * world;
 }
