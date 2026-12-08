@@ -3,13 +3,14 @@ use std::ops::RangeInclusive;
 use egui::emath::Numeric;
 
 use crate::procgen::asteroid::AsteroidParams;
+use crate::procgen::noise::Rng;
 use crate::procgen::place::PropParams;
 use crate::procgen::theme::Theme;
 use crate::settings::{CameraMode, Settings, ShadowSettings, SunSettings, ViewMode};
 
 // Action requested by the sidebar UI that needs resources
 pub enum UiAction {
-    SaveImage(u64),
+    SaveImage(String),
     Generate(u64, AsteroidParams, PropParams),
     ResetCamera,
 }
@@ -20,66 +21,191 @@ pub struct UiResult {
     pub settings_changed: bool,
 }
 
+/// The two generation toggles in the Basic section. Turning one off hides
+/// its features without touching the Advanced sliders, so they come back
+/// as they were
+struct Demo {
+    terrain: bool,
+    structures: bool,
+}
+
+impl Demo {
+    /// Hides craters and the other surface detail when `terrain` is off
+    fn asteroid(&self, mut a: AsteroidParams) -> AsteroidParams {
+        if !self.terrain {
+            a.craters = 0;
+            a.spots = 0;
+            a.knobs = 0;
+            a.terrace_steps = 0;
+            a.slab = false;
+        }
+        a
+    }
+
+    /// Removes every prop and pipe when `structures` is off
+    fn props(&self, mut p: PropParams) -> PropParams {
+        if !self.structures {
+            p.structures = false;
+            p.pipes = false;
+        }
+        p
+    }
+}
+
 // Sidebar widget state to keep settings in sync
 pub struct MainWindow {
+    /// The word typed as the seed, and its hash
+    seed_text: String,
     seed: u64,
     asteroid: AsteroidParams,
     props: PropParams,
+    demo: Demo,
 }
 
 impl MainWindow {
     pub fn new() -> Self {
+        let seed_text = "a".to_string();
+        let seed = Rng::seed_from_text(&seed_text);
         MainWindow {
-            seed: 1,
-            asteroid: AsteroidParams::random(1, Theme::random(1)),
-            props: PropParams::default().with_seed(1),
+            seed_text,
+            seed,
+            asteroid: AsteroidParams::random(seed, Theme::random(seed)),
+            props: PropParams::default().with_seed(seed),
+            demo: Demo {
+                terrain: true,
+                structures: true,
+            },
         }
     }
 
     pub fn ui(&mut self, ui: &mut egui::Ui, settings: &mut Settings) -> UiResult {
         let mut actions = Vec::new();
-        self.buttons(ui, &mut actions);
 
-        // Each section folds under its heading so the sidebar stays short.
-        // Shape and structure changes regenerate right away so the sliders
-        // feel live
-        let mut settings_changed = false;
-        let mut regenerate = Form::section(ui, "Asteroid", true, |f| {
-            // Spin only changes the view, so it does not regenerate
-            settings_changed |= f.ui.checkbox(&mut settings.spin, "Spin").changed();
-            self.asteroid_controls(f);
+        // Basic holds a short walkthrough for the demo. Each toggle adds
+        // one feature on top of a bare asteroid
+        ui.heading("Basic");
+        self.seed_controls(ui, &mut actions);
+        let mut f = Form::new(ui);
+        let regenerate = f.check("Terrain", &mut self.demo.terrain)
+            | f.check("Structures", &mut self.demo.structures);
+        let mut settings_changed = Self::basic_render_controls(&mut f, settings);
+        let mut regenerate = regenerate;
+        ui.horizontal(|ui| {
+            if ui.button("Reset Camera").clicked() {
+                actions.push(UiAction::ResetCamera);
+            }
+            if ui.button("Clear All").clicked() {
+                self.demo.terrain = false;
+                self.demo.structures = false;
+                Self::clear_render(settings);
+                regenerate = true;
+                settings_changed = true;
+            }
+            if ui.button("Save Image").clicked() {
+                actions.push(UiAction::SaveImage(self.seed_text.trim().to_string()));
+            }
         });
-        regenerate |= Form::section(ui, "Structures", true, |f| self.structure_controls(f));
-        if regenerate {
-            actions.push(UiAction::Generate(self.seed, self.asteroid, self.props));
-        }
+
+        // Advanced holds every slider. Each section folds under its heading
+        // so the sidebar stays short. Shape and structure changes regenerate
+        // right away so the sliders feel live
+        ui.separator();
+        ui.horizontal(|ui| {
+            ui.heading("Advanced");
+            if ui.button("Reset").clicked() {
+                self.reset_advanced();
+                settings.reset_advanced();
+                regenerate = true;
+                settings_changed = true;
+            }
+        });
+        let mut regenerate_advanced =
+            Form::section(ui, "Asteroid", false, |f| self.asteroid_controls(f));
+        regenerate_advanced |=
+            Form::section(ui, "Structures", false, |f| self.structure_controls(f));
         settings_changed |= Self::render_controls(ui, settings);
 
+        if regenerate || regenerate_advanced {
+            actions.push(self.generate_action());
+        }
         UiResult {
             actions,
             settings_changed,
         }
     }
 
-    /// Generate, the seed, Reset Camera and Save Image
-    fn buttons(&mut self, ui: &mut egui::Ui, actions: &mut Vec<UiAction>) {
+    /// Asks for the asteroid with the Basic toggles applied
+    fn generate_action(&self) -> UiAction {
+        let asteroid = self.demo.asteroid(self.asteroid);
+        let props = self.demo.props(self.props);
+        UiAction::Generate(self.seed, asteroid, props)
+    }
+
+    /// Puts every Advanced slider back to what the seed rolls
+    fn reset_advanced(&mut self) {
+        self.props = PropParams::default().with_seed(self.seed);
+        self.asteroid = AsteroidParams::random(self.seed, self.props.theme);
+    }
+
+    /// Turns off every render feature that has a Basic toggle
+    fn clear_render(settings: &mut Settings) {
+        let post = &mut settings.post;
+        settings.toon.enabled = false;
+        settings.shadow.enabled = false;
+        post.outline.enabled = false;
+        post.tonemap.enabled = false;
+        post.bloom.enabled = false;
+        post.grade.enabled = false;
+        post.stars.enabled = false;
+        settings.sun.show = false;
+    }
+
+    /// Generate and the seed
+    fn seed_controls(&mut self, ui: &mut egui::Ui, actions: &mut Vec<UiAction>) {
         ui.horizontal(|ui| {
-            // A new seed or a Generate click rolls the sliders from the seed
+            // Pressing Enter on the seed or clicking Generate rolls the
+            // sliders from the seed
             let mut roll = ui.button("Generate").clicked();
             ui.label("Seed:");
-            roll |= ui.add(egui::DragValue::new(&mut self.seed)).changed();
+            let field = egui::TextEdit::singleline(&mut self.seed_text).desired_width(80.0);
+            let response = ui.add(field);
+            roll |= response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
             if roll {
+                self.seed = Rng::seed_from_text(&self.seed_text);
                 self.props = self.props.with_seed(self.seed);
                 self.asteroid = AsteroidParams::random(self.seed, self.props.theme);
-                actions.push(UiAction::Generate(self.seed, self.asteroid, self.props));
+                actions.push(self.generate_action());
             }
         });
-        if ui.button("Reset Camera").clicked() {
-            actions.push(UiAction::ResetCamera);
+    }
+
+    /// One toggle per rendering feature, the buffer view and the sun. They
+    /// edit the same settings as Advanced, so both stay in sync
+    fn basic_render_controls(f: &mut Form, settings: &mut Settings) -> bool {
+        let post = &mut settings.post;
+        f.check("Toon Shading", &mut settings.toon.enabled);
+        f.check("Shadows", &mut settings.shadow.enabled);
+        f.check("Outlines", &mut post.outline.enabled);
+        // HDR is only visible once bloom pushes colors past 1 and the
+        // tonemap brings them back, so they share one toggle
+        let mut hdr = post.tonemap.enabled && post.bloom.enabled;
+        if f.check("HDR and Bloom", &mut hdr) {
+            post.tonemap.enabled = hdr;
+            post.bloom.enabled = hdr;
         }
-        if ui.button("Save Image").clicked() {
-            actions.push(UiAction::SaveImage(self.seed));
+        f.check("Color Grading", &mut post.grade.enabled);
+        // The sky is one feature in the demo, so stars and the sun disc
+        // share one toggle
+        let mut sky = post.stars.enabled && settings.sun.show;
+        if f.check("Stars and Sun", &mut sky) {
+            post.stars.enabled = sky;
+            settings.sun.show = sky;
         }
+        f.choice("Buffer View", &mut post.view_mode, &ViewMode::ALL, |m| {
+            format!("{m:?}")
+        });
+        f.slider("Sun", &mut settings.sun.azimuth, 0.0..=360.0);
+        f.changed
     }
 
     /// Shape controls
@@ -116,10 +242,11 @@ impl MainWindow {
         f.check("Resource Patches", &mut p.patches);
     }
 
-    /// Camera, debug view and post-processing controls. Returns whether any
-    /// changed
+    /// Every camera, lighting, post-processing and debug view control. Returns
+    /// whether any changed
     fn render_controls(ui: &mut egui::Ui, settings: &mut Settings) -> bool {
-        let mut changed = Form::section(ui, "Camera", true, |f| {
+        let mut changed = Form::section(ui, "Camera", false, |f| {
+            f.check("Spin", &mut settings.spin);
             let mode = &mut settings.camera_mode;
             let mut switched = false;
             f.ui.horizontal(|ui| {
@@ -139,9 +266,8 @@ impl MainWindow {
             f.titled("Far Plane:", &mut settings.far_plane, 10.0..=100.0);
         });
 
-        changed |= Form::section(ui, "Lighting", true, |f| {
+        changed |= Form::section(ui, "Lighting", false, |f| {
             let sun = &mut settings.sun;
-            f.ui.label("Right drag or arrow keys move the sunlight");
             f.titled("Light Azimuth:", &mut sun.azimuth, 0.0..=360.0);
             f.titled(
                 "Light Elevation:",
@@ -151,6 +277,7 @@ impl MainWindow {
             f.check("Show Sun", &mut sun.show);
 
             let toon = &mut settings.toon;
+            f.check("Toon Shading", &mut toon.enabled);
             f.slider("Lit Bands", &mut toon.bands, 1..=4);
             f.titled("Shadow Band Threshold:", &mut toon.threshold, 0.0..=0.9);
             f.titled("Rim Light:", &mut toon.rim_strength, 0.0..=2.0);
@@ -177,10 +304,6 @@ impl MainWindow {
         });
 
         let post = &mut settings.post;
-        ui.separator();
-        changed |= Form::new(ui).choice("View (0-5)", &mut post.view_mode, &ViewMode::ALL, |m| {
-            format!("{m:?}")
-        });
 
         changed |= Form::section(ui, "Outlines", false, |f| {
             let o = &mut post.outline;
@@ -188,11 +311,6 @@ impl MainWindow {
             f.titled("Thickness:", &mut o.thickness, 0.5..=4.0);
             f.titled_log("Normal Threshold:", &mut o.normal_threshold, 0.05..=2.0);
             f.titled("Lighten:", &mut o.lighten, 0.0..=1.0);
-        });
-
-        changed |= Form::section(ui, "Stars", false, |f| {
-            f.check("Enabled", &mut post.stars.enabled);
-            f.titled("Density:", &mut post.stars.density, 0.0..=1.0);
         });
 
         changed |= Form::section(ui, "Bloom", false, |f| {
@@ -226,6 +344,17 @@ impl MainWindow {
             f.titled("Saturation:", &mut g.saturation, 0.0..=2.0);
             f.titled("Contrast:", &mut g.contrast, 0.5..=2.0);
             f.titled("Vignette:", &mut g.vignette, 0.0..=1.0);
+        });
+
+        changed |= Form::section(ui, "Stars", false, |f| {
+            f.check("Enabled", &mut post.stars.enabled);
+            f.titled("Density:", &mut post.stars.density, 0.0..=1.0);
+        });
+
+        changed |= Form::section(ui, "Debug", false, |f| {
+            f.choice("View (0-5)", &mut post.view_mode, &ViewMode::ALL, |m| {
+                format!("{m:?}")
+            });
         });
 
         changed

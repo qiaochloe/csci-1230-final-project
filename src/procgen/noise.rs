@@ -8,6 +8,17 @@ impl Rng {
         Rng(seed)
     }
 
+    /// Seed for any word, from the FNV-1a hash of its trimmed lowercase
+    /// text. Written by hand so seeds stay the same across Rust versions
+    pub fn seed_from_text(text: &str) -> u64 {
+        text.trim()
+            .to_lowercase()
+            .bytes()
+            .fold(0xCBF2_9CE4_8422_2325, |h, b| {
+                (h ^ b as u64).wrapping_mul(0x0100_0000_01B3)
+            })
+    }
+
     pub fn next_u64(&mut self) -> u64 {
         self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
         let mut z = self.0;

@@ -129,6 +129,8 @@ impl Default for ShadowSettings {
 /// Banded lighting for generated geometry
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct ToonSettings {
+    /// False draws smooth shading with no rim light or glow
+    pub enabled: bool,
     /// Lit bands above the shadow band. 1 gives two tones, lit and shade
     pub bands: i32,
     /// N dot L where the shadow band ends
@@ -142,6 +144,7 @@ pub struct ToonSettings {
 impl Default for ToonSettings {
     fn default() -> Self {
         ToonSettings {
+            enabled: true,
             bands: 1,
             threshold: 0.15,
             rim_strength: 0.6,
@@ -176,6 +179,24 @@ impl Settings {
             shadow: ShadowSettings::default(),
             toon: ToonSettings::default(),
         }
+    }
+}
+
+impl Settings {
+    /// Restores the defaults but keeps what the Basic section controls
+    pub fn reset_advanced(&mut self) {
+        let mut fresh = Settings::new();
+        fresh.toon.enabled = self.toon.enabled;
+        fresh.shadow.enabled = self.shadow.enabled;
+        fresh.post.outline.enabled = self.post.outline.enabled;
+        fresh.post.bloom.enabled = self.post.bloom.enabled;
+        fresh.post.tonemap.enabled = self.post.tonemap.enabled;
+        fresh.post.grade.enabled = self.post.grade.enabled;
+        fresh.post.stars.enabled = self.post.stars.enabled;
+        fresh.post.view_mode = self.post.view_mode;
+        fresh.sun.show = self.sun.show;
+        fresh.sun.azimuth = self.sun.azimuth;
+        *self = fresh;
     }
 }
 

@@ -76,9 +76,11 @@ impl ApplicationHandler<()> for Snapshot {
 impl Snapshot {
     /// Draws every seed into a grid cell and saves the grid
     fn render_grid(&self, gl: &glow::Context) -> std::path::PathBuf {
-        // Same startup as the app in main.rs
+        // Same startup as the app in main.rs, but without the sun disc
+        let mut settings = Settings::new();
+        settings.sun.show = false;
         let mut realtime = Realtime::new();
-        realtime.init_gl(gl, &Settings::new());
+        realtime.init_gl(gl, &settings);
 
         std::fs::create_dir_all(&self.out).expect("could not make the output folder");
         let cell_path = self.out.join("snapshot-cell.png");

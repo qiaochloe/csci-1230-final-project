@@ -26,7 +26,7 @@ uniform vec3 sun_color;
 uniform vec3 shade_color;       // Color of the shadow band, never black. Linear
 
 // Toon
-uniform int toon_bands;         // Lit bands above the shadow band
+uniform int toon_bands;         // Lit bands above the shadow band. 0 is smooth
 uniform float toon_threshold;   // N dot L where the shadow band ends
 uniform vec3 rim_color;
 uniform float rim_power;
@@ -76,8 +76,11 @@ float shadow_factor(vec3 n, vec3 ng, vec3 l) {
 
 // Turns N dot L into flat bands. Below the threshold is the shadow band at
 // 0, and the rest splits evenly into `toon_bands` steps up to 1. Each step
-// edge is antialiased over one pixel
+// edge is antialiased over one pixel. 0 bands turns banding off
 float toon_ramp(float x) {
+    if (toon_bands == 0) {
+        return clamp(x, 0.0, 1.0);
+    }
     float bands = float(max(toon_bands, 1));
     float t = (clamp(x, 0.0, 1.0) - toon_threshold) / max(1.0 - toon_threshold, 1e-4);
     float scaled = t * bands + 1.0;

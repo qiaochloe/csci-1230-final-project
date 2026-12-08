@@ -220,15 +220,13 @@ impl AsteroidShape {
     }
 
     /// Positive inside a painted spot. Noise on the spot distance makes a
-    /// wobbly painted outline
+    /// wobbly painted outline. Every spot shares one noise sample, since
+    /// spots sit in different places and still get different outlines
     fn spots_field(&self, dir: Vec3) -> f32 {
-        self.spots
-            .iter()
-            .enumerate()
-            .fold(f32::NEG_INFINITY, |f, (i, spot)| {
-                let wobble = 0.6 * fbm(dir * 14.0, 2, self.noise_seed.wrapping_add(50 + i as u32));
-                f.max((0.975 - spot.x(dir) - wobble) * spot.angle)
-            })
+        let wobble = 0.6 * fbm(dir * 14.0, 2, self.noise_seed.wrapping_add(50));
+        self.spots.iter().fold(f32::NEG_INFINITY, |f, spot| {
+            f.max((0.975 - spot.x(dir) - wobble) * spot.angle)
+        })
     }
 
     /// Positive inside a resource patch. Resource paint stays on rock where

@@ -309,12 +309,18 @@ impl Realtime {
                 &self.shade_color.powf(2.2).to_array(),
             );
 
-            gl.uniform_1_i32(loc.toon_bands.as_ref(), toon.bands.max(1));
+            // With toon shading off, 0 bands tells the shader to skip
+            // banding and the rim light and glow are dropped
+            let on = toon.enabled;
+            let bands = if on { toon.bands.max(1) } else { 0 };
+            let rim = if on { toon.rim_strength } else { 0.0 };
+            let emissive = if on { toon.emissive_strength } else { 0.0 };
+            gl.uniform_1_i32(loc.toon_bands.as_ref(), bands);
             gl.uniform_1_f32(loc.toon_threshold.as_ref(), toon.threshold);
             gl.uniform_3_f32_slice(loc.rim_color.as_ref(), &RIM_COLOR.to_array());
             gl.uniform_1_f32(loc.rim_power.as_ref(), RIM_POWER);
-            gl.uniform_1_f32(loc.rim_strength.as_ref(), toon.rim_strength);
-            gl.uniform_1_f32(loc.emissive_strength.as_ref(), toon.emissive_strength);
+            gl.uniform_1_f32(loc.rim_strength.as_ref(), rim);
+            gl.uniform_1_f32(loc.emissive_strength.as_ref(), emissive);
 
             gl.active_texture(glow::TEXTURE0);
             gl.bind_texture(glow::TEXTURE_2D, Some(shadow_map.depth()));
@@ -362,7 +368,7 @@ impl Realtime {
         // Nothing to draw until an asteroid is generated
         let Some(camera) = &self.camera else { return };
         let view = camera.view_matrix();
-        let proj = camera.proj_matrix(1.0 / crate::ASPECT_RATIO, self.near_plane, self.far_plane);
+        let proj = camera.proj_matrix(vw as f32 / vh.max(1) as f32, self.near_plane, self.far_plane);
         let camera_pos = camera.pos();
 
         // 1. Depth from the sun. Skipped when shadows are off, unless the

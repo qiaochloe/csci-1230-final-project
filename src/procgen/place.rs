@@ -42,6 +42,8 @@ pub struct PropParams {
     pub density: f32,
     pub pipes: bool,
     pub patches: bool,
+    /// False leaves the rock bare with no props at all
+    pub structures: bool,
     /// Sets the mix of props, like an outpost or a garden
     pub theme: Theme,
 }
@@ -52,6 +54,7 @@ impl Default for PropParams {
             density: 0.5,
             pipes: true,
             patches: true,
+            structures: true,
             theme: Theme::Outpost,
         }
     }
@@ -559,6 +562,9 @@ impl<'a> Placer<'a> {
 
 /// Places every prop and paints resource patches onto `shape`
 pub fn place(shape: &mut AsteroidShape, params: &PropParams, seed: u64) -> Vec<Site> {
+    if !params.structures {
+        return Vec::new();
+    }
     let mut placer = Placer::new(shape, seed);
     let patches = placer.populate(params);
     let Placer {

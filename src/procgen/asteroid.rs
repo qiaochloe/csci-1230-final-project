@@ -696,7 +696,7 @@ impl AsteroidShape {
     /// Displaced icosphere with smooth normals and vertex colors
     pub fn build_mesh(&self) -> Mesh {
         let (dirs, indices) = Self::icosphere(SUBDIVISIONS);
-        let positions: Vec<Vec3> = dirs.iter().map(|&d| self.surface(d)).collect();
+        let positions = Self::par_map(&dirs, |d| self.surface(d));
 
         // Normals are the area weighted sum of the face normals around each
         // vertex. The unnormalized cross product is already area weighted
@@ -709,9 +709,9 @@ impl AsteroidShape {
             normals[c] += face;
         }
 
+        let paints = Self::par_map(&dirs, |d| self.paint(d));
         let mut mesh = Mesh::default();
-        for i in 0..positions.len() {
-            let p = self.paint(dirs[i]);
+        for (i, p) in paints.into_iter().enumerate() {
             mesh.push_painted_vertex(
                 positions[i],
                 normals[i].normalize(),
@@ -723,6 +723,22 @@ impl AsteroidShape {
         }
         mesh.indices = indices;
         mesh
+    }
+
+    /// Maps `f` over `dirs` on every core, keeping the order
+    fn par_map<T: Send>(dirs: &[Vec3], f: impl Fn(Vec3) -> T + Sync) -> Vec<T> {
+        let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
+        let chunk = dirs.len().div_ceil(threads).max(1);
+        std::thread::scope(|s| {
+            let handles: Vec<_> = dirs
+                .chunks(chunk)
+                .map(|part| s.spawn(|| part.iter().map(|&d| f(d)).collect::<Vec<T>>()))
+                .collect();
+            handles
+                .into_iter()
+                .flat_map(|h| h.join().unwrap())
+                .collect()
+        })
     }
 
     /// Unit icosphere as directions and counterclockwise triangle indices

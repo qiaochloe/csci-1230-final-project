@@ -10,11 +10,9 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{KeyCode, ModifiersState, PhysicalKey};
 use winit::window::{Window, WindowAttributes, WindowId};
 
-use star_birbs::ASPECT_RATIO;
 use star_birbs::realtime::Realtime;
 use star_birbs::settings::Settings;
 use star_birbs::ui::{MainWindow, UiAction};
-use star_birbs::utils::aspect_ratio::apply_aspect_ratio;
 use star_birbs::utils::gl_window::GlWindow;
 
 struct App {
@@ -281,16 +279,14 @@ impl App {
         (output, actions, sidebar_width)
     }
 
-    /// Centers the largest viewport with the fixed aspect ratio in the space
-    /// right of the sidebar. Returns its size in pixels
+    /// Fills all the space right of the sidebar with the viewport. Returns its
+    /// size in pixels
     fn set_viewport(&mut self, gl: &glow::Context, sidebar_px: f32) -> (i32, i32) {
         let size = self.window.as_ref().unwrap().inner_size();
-        let available_w = (size.width as f32 - sidebar_px).max(1.0);
-        let available_h = size.height as f32;
-        let (viewport_w, viewport_h) = apply_aspect_ratio(available_w, available_h, ASPECT_RATIO);
-        let viewport_x = sidebar_px + (available_w - viewport_w) / 2.0;
-        // Centered vertically, so this is the gap at the top and the bottom
-        let viewport_y = (available_h - viewport_h) / 2.0;
+        let viewport_x = sidebar_px;
+        let viewport_y = 0.0;
+        let viewport_w = (size.width as f32 - sidebar_px).max(1.0);
+        let viewport_h = size.height as f32;
         unsafe {
             use glow::HasContext;
             gl.viewport(
