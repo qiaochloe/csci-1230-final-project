@@ -1,6 +1,6 @@
 # Star Birbs at Brown
 
-Real-time procedural asteroid generator in the style of Kurzgesagt's Star Birds. Rust, glow, egui. Base code is proj5-qiaochloe-rust.
+Real-time procedural asteroid generator in the style of Kurzgesagt's Star Birds.
 
 ## Program flow
 

@@ -29,7 +29,7 @@ use star_birbs::utils::gl_window::GlWindow;
 /// Pixel size of one grid cell, in the app's aspect ratio
 const CELL_W: u32 = 640;
 const CELL_H: u32 = (CELL_W as f32 * ASPECT_RATIO) as u32;
-const COLUMNS: u32 = 5;
+const MAX_COLUMNS: u32 = 5;
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
@@ -84,8 +84,9 @@ impl Snapshot {
 
         std::fs::create_dir_all(&self.out).expect("could not make the output folder");
         let cell_path = self.out.join("snapshot-cell.png");
-        let rows = (self.seeds.len() as u32).div_ceil(COLUMNS);
-        let mut grid = RgbImage::new(COLUMNS * CELL_W, rows * CELL_H);
+        let columns = (self.seeds.len() as u32).min(MAX_COLUMNS);
+        let rows = (self.seeds.len() as u32).div_ceil(columns);
+        let mut grid = RgbImage::new(columns * CELL_W, rows * CELL_H);
 
         // Procgen is most of the time and needs no GL, so every seed builds
         // on its own thread and only the upload and draw stay on this one
@@ -116,9 +117,12 @@ impl Snapshot {
             let cell = image::open(&cell_path)
                 .expect("could not read the rendered cell")
                 .to_rgb8();
-            let (x, y) = ((i as u32 % COLUMNS) * CELL_W, (i as u32 / COLUMNS) * CELL_H);
+            let (x, y) = ((i as u32 % columns) * CELL_W, (i as u32 / columns) * CELL_H);
             image::imageops::replace(&mut grid, &cell, x as i64, y as i64);
-            draw_number(&mut grid, x + 12, y + 12, seed);
+            // A lone seed is a clean picture with no label
+            if self.seeds.len() > 1 {
+                draw_number(&mut grid, x + 12, y + 12, seed);
+            }
         }
         realtime.finish(gl);
         let _ = std::fs::remove_file(&cell_path);
